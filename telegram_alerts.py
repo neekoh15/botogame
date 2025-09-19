@@ -12,7 +12,7 @@ from telegram.ext import Application, CommandHandler, ContextTypes
 # )
 
 # Cargar el token desde variables de entorno
-TOKEN = "7811575621:AAGyZ3oqmO-mAOXttM1nDuvXzL0TunW7_PE"
+TOKEN = "<TOKEN>"
 
 # Variable global para guardar el chat_id del último usuario que interactuó
 CHAT_ID = "5674178195"
