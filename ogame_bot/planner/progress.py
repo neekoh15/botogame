@@ -17,11 +17,15 @@ def derive_progress(
     the same path and queue is done, so progress is a prefix of each queue of each path (a
     planet path mixes BUILDING and SHIPYARD steps that run in parallel).
     `recorded.done` is honoured only inside that prefix; snapshot
-    levels win over it.
+    levels win over it. A shipyard step done through `recorded.done` reports its target as
+    `units_built`. A planet path whose planet is not in the snapshot is skipped (no progress).
     """
     done: set[StepRef] = set()
     units_built: dict[StepRef, int] = {}
+    known = {planet.planet_id for planet in snapshot.planets}
     for path in [paths.research, *paths.planets.values()]:
+        if path.planet_id is not None and path.planet_id not in known:
+            continue
         for queue in QueueKind:
             _derive_queue(path, queue, snapshot, recorded, done, units_built)
     return PathSetProgress(done=frozenset(done), units_built=units_built)
@@ -46,6 +50,8 @@ def _derive_queue(
         reached = _level_of(path, step, snapshot) if built is None else built
         if reached < step.target and ref not in recorded.done:
             return
+        if built is not None:
+            units_built[ref] = step.target
         done.add(ref)
 
 

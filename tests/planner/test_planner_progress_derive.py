@@ -62,3 +62,17 @@ def test_recorded_done_counts_inside_prefix_only(make_snapshot):
     progress = derive_progress(_paths(), make_snapshot(), recorded)
     # b1 and b2 form a prefix; r2 is recorded but r1 (earlier, same queue) is not done.
     assert progress.done == {B1, B2}
+
+
+def test_recorded_done_shipyard_step_reports_target_units(make_snapshot):
+    recorded = PathSetProgress(done=frozenset({S1}))
+    progress = derive_progress(_paths(), make_snapshot(), recorded)
+    assert S1 in progress.done
+    assert progress.units_built[S1] == 10
+
+
+def test_planet_path_without_planet_in_snapshot_is_skipped(make_snapshot, make_planet):
+    snapshot = make_snapshot([make_planet(2)], research_planet_id=2)
+    progress = derive_progress(_paths(), snapshot, PathSetProgress(done=frozenset({B1, S1})))
+    assert progress.done == frozenset()
+    assert progress.units_built == {}

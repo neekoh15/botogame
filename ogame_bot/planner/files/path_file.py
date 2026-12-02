@@ -14,6 +14,7 @@ _PATH_KEYS = {"scope", "version"}
 _STEP_REQUIRED = ("id", "item", "queue", "target")
 _STEP_KEYS = {*_STEP_REQUIRED, "after", "phase", "note"}
 _REF_SEPARATOR = ":"
+_DEL = chr(0x7F)
 
 
 def parse_path(text: str) -> Path:
@@ -126,8 +127,8 @@ def _parse_step(raw: Any, scope: str) -> PathStep:
 
 
 def _quote(text: str) -> str:
-    """A TOML basic string (JSON string escapes are a valid subset)."""
-    return json.dumps(text, ensure_ascii=True)
+    """A TOML basic string (JSON escapes are a valid subset; TOML also forbids a raw DEL)."""
+    return json.dumps(text, ensure_ascii=False).replace(_DEL, r"\u007f")
 
 
 def _ref_text(ref: StepRef, scope: str) -> str:

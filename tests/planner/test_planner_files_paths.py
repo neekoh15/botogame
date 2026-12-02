@@ -152,3 +152,10 @@ def test_progress_missing_file_is_empty(tmp_path):
 def test_progress_rejections(text):
     with pytest.raises(DataFileError):
         parse_progress(text)
+
+
+def test_path_round_trip_with_awkward_text():
+    note = 'smile \U0001f600 back\\slash "quote"\nnew line \x7f tab\t'
+    step = PathStep("r1", "energyTechnology", QueueKind.RESEARCH, 2, note=note)
+    path = Path("research", 1, (step,))
+    assert parse_path(dump_path(path)) == path
