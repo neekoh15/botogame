@@ -12,7 +12,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m ogame_bot.planner", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     check = commands.add_parser("check", help="check the account's paths and project a timeline")
-    check.add_argument("--manifest", type=FsPath, required=True, help="account.toml")
+    check.add_argument(
+        "--manifest",
+        type=FsPath,
+        required=True,
+        help="account.toml (read with files.manifest_file)",
+    )
     check.add_argument("--snapshot", type=FsPath, required=True, help="snapshot JSON")
     check.add_argument("--server-data", type=FsPath, required=True, help="serverData.xml")
     check.add_argument("--formulas", type=FsPath, default=DEFAULT_FORMULAS_PATH)

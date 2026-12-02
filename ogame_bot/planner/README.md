@@ -141,16 +141,27 @@ cargo = 5000
 ## PLANNED, not implemented in V1: `[[standing]]` orders
 
 Design pending the user's decision. A planet path would get a second section for standing
-shipyard orders that run alongside the ordered steps, for example non-stop cargo production
-with whatever surplus remains, or keeping N pathfinders alive:
+shipyard orders that run alongside the ordered steps:
 
 ```toml
 [[standing]]
 id = "s001"
 item = "smallCargo"
-mode = "surplus"                   # build whenever resources are left over by the steps
-keep = 10                          # or: keep at least N units
+mode = "surplus"                   # build as many as affordable whenever the shipyard is idle
 ```
+
+```toml
+[[standing]]
+id = "s002"
+item = "pathfinder"
+keep = 10                          # keep at least N alive (expedition slots)
+```
+
+Priority rule (latest user decision): standing orders have TOP priority. When the shipyard
+queue is idle, non-stop cargo production builds as many cargo ships as are affordable, before
+the building and research heads are considered. "Keep N pathfinders" (N = expedition slots)
+also ranks above the path steps. Combat ships and probes are never built; the checker warns
+if a path asks for them.
 
 Nothing reads this section yet: the parser would reject it, and the dispatcher and projector
 ignore standing orders. Do not write it in paths until it is implemented.
