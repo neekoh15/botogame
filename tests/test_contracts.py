@@ -82,6 +82,21 @@ def test_fake_client_records_calls_and_replays_scripted_results():
     assert calls[1].planet_id == 7
 
 
+@pytest.mark.parametrize("mission", [Mission.HOLD, Mission.EXPEDITION])
+def test_holding_missions_require_holding_hours(mission):
+    with pytest.raises(ValueError):
+        FleetOrder({202: 1}, TARGET, mission)
+    with pytest.raises(ValueError):
+        FleetOrder({202: 1}, TARGET, mission, holding_hours=0)
+    assert FleetOrder({202: 1}, TARGET, mission, holding_hours=1).holding_hours == 1
+
+
+def test_union_attack_requires_union_id():
+    with pytest.raises(ValueError):
+        FleetOrder({204: 1}, TARGET, Mission.UNION_ATTACK)
+    assert FleetOrder({204: 1}, TARGET, Mission.UNION_ATTACK, union_id=9).union_id == 9
+
+
 def test_fake_client_fails_loudly_when_nothing_is_scripted():
     with pytest.raises(AssertionError):
         asyncio.run(FakeGameClient().get_html("supplies"))

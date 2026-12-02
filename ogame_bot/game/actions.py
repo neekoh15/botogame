@@ -7,13 +7,21 @@ Every action resolves its tech through the injected `Catalog`, checks the catego
 `UnknownTechError`.
 
 Amount semantics for ships and defense: the order's `amount` is clamped to the game's current
-`max_buildable` (`state.get_tech_details`) so a request above what the planet can afford queues
-the maximum instead of failing; if the clamped amount is 0 the call raises `GameActionError`
-without POSTing. Buildings, research and lifeform buildings are always queued one level at a
-time (amount 1). `planet_id` None = the selected planet.
+`max_buildable` read through the injected `details: TechDetailsReader`
+(`functools.partial(state.get_tech_details, client)` satisfies it; tests pass a fake reader), so
+a request above what the planet can afford queues the maximum instead of failing; if the
+clamped amount is 0 the call raises `GameActionError` without POSTing.
+Buildings, research and lifeform buildings are always queued one level at a time
+(amount 1). `planet_id` None = the selected planet.
 """
 
-from ogame_bot.game.contracts import ActionResult, Catalog, GameClient, TechId
+from ogame_bot.game.contracts import (
+    ActionResult,
+    Catalog,
+    GameClient,
+    TechDetailsReader,
+    TechId,
+)
 
 
 async def build_building(
@@ -33,6 +41,7 @@ async def research(
 async def build_ship(
     client: GameClient,
     catalog: Catalog,
+    details: TechDetailsReader,
     ship: str | TechId,
     amount: int,
     *,
@@ -45,6 +54,7 @@ async def build_ship(
 async def build_defense(
     client: GameClient,
     catalog: Catalog,
+    details: TechDetailsReader,
     defense: str | TechId,
     amount: int,
     *,

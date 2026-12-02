@@ -6,6 +6,8 @@ game's message. Pure parameter building lives here too: `FleetOrder` is already 
 module only maps it to the form fields in `endpoints`.
 """
 
+from collections.abc import Mapping
+
 from ogame_bot.game.contracts import (
     ActionResult,
     Catalog,
@@ -20,14 +22,15 @@ from ogame_bot.game.contracts import (
 async def check_target(
     client: GameClient,
     target: Coords,
-    ships: dict[TechId, int],
+    ships: Mapping[TechId, int],
     *,
     planet_id: int | None = None,
 ) -> TargetCheck:
     """Ask the game whether `ships` can go to `target` (`endpoints.CHECK_TARGET`); sends nothing.
 
     Maps `targetInhabited`, `targetPlayerName`, `targetIsStrong`, `targetIsOutlaw` and `orders`
-    (available missions) into `TargetCheck`. An invalid target raises `GameActionError`.
+    (available missions; numbers `Mission` does not know are skipped) into
+    `TargetCheck`. An invalid target raises `GameActionError`.
     """
     raise NotImplementedError
 
@@ -43,8 +46,10 @@ async def send_fleet(
 
     Every ship id is resolved through `catalog` and must be in category SHIP (else `ValueError`
     / `UnknownTechError`). Form: `am<shipId>` per ship, galaxy/system/position/type, mission,
-    speed, metal/crystal/deuterium (food only when `cargo.food` is not None) and the fixed
-    `union`/`holdingtime` defaults. The bash-warning `force` flag is never sent.
+    speed, metal/crystal/deuterium (food only when `cargo.food` is not None), the `prio*`
+    defaults, `holdingtime` from `order.holding_hours` and `union` from `order.union_id` (0 when
+    None). The bash-warning `force` flag is never sent. The caller may `check_target` first to
+    confirm the mission is offered.
     """
     raise NotImplementedError
 
@@ -52,5 +57,6 @@ async def send_fleet(
 async def recall_fleet(
     client: GameClient, fleet_id: int, *, planet_id: int | None = None
 ) -> ActionResult:
-    """Recall a fleet in flight by its movement id (`endpoints.RECALL_FLEET`)."""
+    """Recall a fleet in flight (`endpoints.RECALL_FLEET`); `fleet_id` comes from
+    `state.get_fleet_events` (`FleetEvent.fleet_id`)."""
     raise NotImplementedError

@@ -7,6 +7,7 @@ technologies are resolved) and an optional `planet_id` (None = the selected plan
 from ogame_bot.game.contracts import (
     Catalog,
     EventCounts,
+    FleetEvent,
     GameClient,
     Resources,
     Tech,
@@ -56,4 +57,12 @@ async def get_tech_details(
 
 async def get_event_counts(client: GameClient) -> EventCounts:
     """Hostile, neutral and friendly fleet counts from `endpoints.FETCH_EVENT_BOX`."""
+    raise NotImplementedError
+
+
+async def get_fleet_events(client: GameClient) -> list[FleetEvent]:
+    """Fleet movements from `endpoints.CATCH_EVENTS` (`content.eventlist` HTML), own and foreign.
+
+    Rows with an unparseable fleet id are skipped. Source of the ids `fleet.recall_fleet` takes.
+    """
     raise NotImplementedError

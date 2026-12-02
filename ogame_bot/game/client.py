@@ -1,6 +1,7 @@
 """GameClient backed by the logged-in Playwright page: requests are in-page `fetch` calls."""
 
 import asyncio
+from collections.abc import Callable
 from typing import Any
 
 from playwright.async_api import Page
@@ -15,16 +16,20 @@ class PageGameClient:
     builds them. Responsibilities:
     - Build URLs `<base_url>/game/index.php?page=..&component=..&action=..` (+ `cp=<planet_id>`
       when given, + query params); `base_url` is the universe origin from config.
-    - Keep the token: read the page's global `token` when none is stored (`TokenError` if absent),
-      inject it as the `token` form field on POST, replace it with each response's
-      `newAjaxToken`, and re-read it after the page navigates.
-    - Hold `lock` (the SessionManager lock) for each call, so requests never interleave.
-    - Raise `GameActionError` on failure responses (see `GameClient.post_action`).
+    - Inject the stored token as the `token` form field on POST.
+    - Acquire `lock` (the SessionManager lock) per request, so token use is serialized.
+    - Follow the token and failure rules in the `GameClient` docstring (read `window.token`,
+      adopt `newAjaxToken`, retry once on an invalid token, then `TokenError`).
+    - Never call `ensure_session`: the caller (bot loop) ensures the session before a batch and
+      recovers from `TokenError` or a closed page by ensuring it again and retrying. The page is
+      taken from `page_provider` on every request, so a page replaced by a relogin is picked up.
     - Never log the token value.
     """
 
-    def __init__(self, page: Page, lock: asyncio.Lock, base_url: str) -> None:
-        self._page = page
+    def __init__(
+        self, page_provider: Callable[[], Page], lock: asyncio.Lock, base_url: str
+    ) -> None:
+        self._page_provider = page_provider
         self._lock = lock
         self._base_url = base_url
 

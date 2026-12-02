@@ -53,7 +53,7 @@ FETCH_SOLAR_SYSTEM = Endpoint(PAGE_INGAME, "galaxy", "fetchSolarSystemData", _AS
 
 # --- build / research / demolish / cancel (all categories share these)
 SCHEDULE_ENTRY = Endpoint(PAGE_COMPONENT_ONLY, "buildlistactions", "scheduleEntry", _AS_JSON)
-"""POST. Form `technologyId`, `amount`, `mode`, optional `planetId` (not used: pass planet_id)."""
+"""POST. Form `technologyId`, `amount`, `mode`. Planet: pass `planet_id` to the client."""
 CANCEL_ENTRY = Endpoint(PAGE_COMPONENT_ONLY, "buildlistactions", "cancelEntry", _AS_JSON)
 """POST. Form `technologyId`, `listId`."""
 
@@ -81,6 +81,14 @@ FIELD_SYSTEM = "system"
 FIELD_POSITION = "position"
 FIELD_TARGET_TYPE = "type"
 FIELD_UNION = "union"
+FIELD_HOLDING_TIME = "holdingtime"
+FIELD_RETREAT_AFTER_DEFENDER_RETREAT = "retreatAfterDefenderRetreat"
+FIELD_LOOT_FOOD_ON_ATTACK = "lootFoodOnAttack"
+FIELD_FORCE = "force"
+FIELD_PRIO_METAL = "prioMetal"
+FIELD_PRIO_CRYSTAL = "prioCrystal"
+FIELD_PRIO_DEUTERIUM = "prioDeuterium"
+FIELD_PRIO_FOOD = "prioFood"
 FIELD_MISSION = "mission"
 FIELD_SPEED = "speed"
 FIELD_METAL = "metal"
@@ -88,6 +96,15 @@ FIELD_CRYSTAL = "crystal"
 FIELD_DEUTERIUM = "deuterium"
 FIELD_FOOD = "food"
 SHIP_FIELD_PREFIX = "am"
+
+# Default loading priorities the game's own form sends (1 = loaded first).
+PRIO_METAL = 2
+PRIO_CRYSTAL = 3
+PRIO_DEUTERIUM = 4
+PRIO_FOOD = 1
+FLAG_OFF = 0
+FLAG_ON = 1
+"""Values of the 0/1 form flags (`retreatAfterDefenderRetreat`, `lootFoodOnAttack`, `force`)."""
 
 
 def ship_field(ship_id: TechId) -> str:
