@@ -1,0 +1,28 @@
+<div class="costs">
+                    <p>Costs per piece:</p>
+                    <ul class="ipiHintable" data-ipi-hint="">
+                        <li class="resource metal icon sufficient tooltip js_hideTipOnMobile"
+                                    data-value="3000"
+                                    aria-label="3,000 Metal"
+                                    title="3,000 Metal"
+                                >
+                                    3K
+                                </li><li class="resource crystal icon sufficient tooltip js_hideTipOnMobile"
+                                    data-value="1000"
+                                    aria-label="1,000 Crystal"
+                                    title="1,000 Crystal"
+                                >
+                                    1,000
+                                </li>                    </ul>
+                </div><div class="build_amount">
+                        <label for="build_amount">Number:</label>
+                        <input type="text"
+                               name="build_amount"
+                               id="build_amount"
+                               min="0"
+                               max="1"
+                               onfocus="clearInput(this);"
+                               onkeyup="checkIntInput(this, 1, 1);event.stopPropagation();"
+                        >
+                                                    <button class="maximum">[max. 1]</button>
+                                            </div>

@@ -1,0 +1,56 @@
+{
+ "resources": {
+  "population": {
+   "amount": 210,
+   "storage": 210,
+   "protected": 100,
+   "safeCapacity": 100,
+   "growthRate": 0.0044444444444444444,
+   "capableToFeed": 233,
+   "needFood": 0,
+   "singleFoodConsumption": 9.523809523809524e-05
+  },
+  "food": {
+   "amount": 10,
+   "storage": 10,
+   "protected": 0,
+   "capableToFeed": 233,
+   "production": 0.022222222222222223,
+   "extraproduction": 0,
+   "consumption": 0,
+   "conversionConsumption": 0,
+   "vacationMode": ""
+  },
+  "metal": {
+   "amount": 5431,
+   "storage": 40000,
+   "protected": 2987,
+   "baseProduction": 0.06666666666666667,
+   "production": 1.7955555555555556
+  },
+  "crystal": {
+   "amount": 14181,
+   "storage": 40000,
+   "protected": 1047,
+   "baseProduction": 0.03333333333333333,
+   "production": 0.6394444444444445
+  },
+  "deuterium": {
+   "amount": 14540,
+   "storage": 40000,
+   "protected": 559,
+   "baseProduction": 0,
+   "production": 0.3238888888888889
+  },
+  "energy": {
+   "amount": 20
+  },
+  "darkmatter": {
+   "amount": 9500
+  }
+ },
+ "energyProduction": 627,
+ "energyConsumption": 607,
+ "honorScore": 0,
+ "isPlanet": true
+}
