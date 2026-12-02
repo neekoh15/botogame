@@ -188,24 +188,39 @@ class PageGameClient:
     async def _json_request(
         self, url: str, form: QueryParams | None, planet_id: int | None
     ) -> dict[str, Any]:
-        """One request plus at most one retry after re-reading the token."""
-        for attempt in (1, 2):
-            if form is not None and self._token is None:
-                await self._reread_token()  # missing token: the page may have it by now
-            if form is not None and self._token is None:
-                if attempt == 1:
-                    continue
-                break
-            body = None if form is None else encode_form(form, self._token or "", planet_id)
-            data = parse_json_object((await self._fetch(url, body)).text)
-            if data is not None and not is_token_invalid(data):
-                return self._adopt(data)
-            if attempt == 1:
-                _log.warning(
-                    "Token rechazado o respuesta no JSON en %s; reintento", strip_query(url)
-                )
-                await self._reread_token()
+        """One request plus at most one retry after re-reading the token.
+
+        A GET is idempotent, so it is retried on a non-JSON reply or a rejected token. A POST may
+        have run its action even when the reply is not JSON, so it is retried only when the game
+        explicitly rejected the token; otherwise the token is re-read and `TokenError` raised.
+        """
+        data = await self._send(url, form, planet_id)
+        if data is not None and not is_token_invalid(data):
+            return self._adopt(data)
+        await self._reread_token()
+        if data is None and form is not None:
+            raise TokenError(f"non-JSON reply to POST {strip_query(url)}; not re-sent")
+        _log.warning("Token rechazado o respuesta no JSON en %s; reintento", strip_query(url))
+        data = await self._send(url, form, planet_id)
+        if data is not None and not is_token_invalid(data):
+            return self._adopt(data)
         raise TokenError(f"token missing or rejected twice for {strip_query(url)}")
+
+    async def _send(
+        self, url: str, form: QueryParams | None, planet_id: int | None
+    ) -> dict[str, Any] | None:
+        """Fetch once and decode the JSON object reply (None when it is not JSON)."""
+        body = None
+        if form is not None:
+            body = encode_form(form, await self._require_token(url), planet_id)
+        return parse_json_object((await self._fetch(url, body)).text)
+
+    async def _require_token(self, url: str) -> str:
+        if self._token is None:
+            await self._reread_token()  # missing token: the page may have it by now
+        if self._token is None:
+            raise TokenError(f"no token available for {strip_query(url)}")
+        return self._token
 
     def _adopt(self, data: dict[str, Any]) -> dict[str, Any]:
         """Store the rotated token, then raise `GameActionError` unless the call succeeded."""

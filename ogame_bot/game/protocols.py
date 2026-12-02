@@ -25,8 +25,10 @@ class GameClient(Protocol):
        `status` and no `errors` is a success (plain GET reads). Anything else raises
        `GameActionError` with `errors[0].message` (the whole response is in `.raw`).
     d) If the response shows an invalid or expired token (or is not JSON, e.g. a redirect to
-       the login), the client re-reads `window.token` from the page once and retries the request
-       once; if it still fails it raises `TokenError`.
+       the login), the client re-reads `window.token` from the page. A GET is then retried once
+       (it is idempotent). A POST is retried once only when the game explicitly rejected the
+       token (the action did not run); on a non-JSON reply the action may have run, so the POST
+       is not re-sent and `TokenError` is raised. A retry that still fails raises `TokenError`.
 
     Serialization and session: the client holds the session lock for each request, so token use
     is serialized; one call is one locked request/response. It never calls `ensure_session`; the
