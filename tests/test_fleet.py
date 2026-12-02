@@ -77,6 +77,26 @@ def test_check_target_posts_form_and_parses_missions() -> None:
     assert (check.inhabited, check.player_name, check.is_outlaw) == (True, "Bob", True)
 
 
+def test_check_target_reads_list_orders_by_index() -> None:
+    client = _client([False, True, False, True])
+    check = asyncio.run(check_target(client, TARGET, {SMALL_CARGO: 1}))
+    assert check.missions == (Mission.ATTACK, Mission.TRANSPORT)
+
+
+def test_check_target_flags_colony_ship_and_recycler() -> None:
+    client = _client({})
+    asyncio.run(check_target(client, TARGET, {208: 1, 209: 2}))
+    data = client.calls_to(POST_ACTION, "fleetdispatch", "checkTarget")[0].data
+    assert (data["cs"], data["recycler"]) == (1, 1)
+
+
+def test_send_fleet_holdingtime_only_for_holding_missions() -> None:
+    client = _client({"3": True})
+    asyncio.run(send_fleet(client, FakeCatalog(), _order(holding_hours=4), planet_id=None))
+    form = client.calls_to(POST_ACTION, "fleetdispatch", "sendFleet")[0].data
+    assert form["holdingtime"] == 0
+
+
 def test_send_fleet_builds_full_form() -> None:
     client = _client({"15": True})
     order = _order(

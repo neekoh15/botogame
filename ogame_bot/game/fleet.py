@@ -44,6 +44,7 @@ from ogame_bot.game.endpoints import (
     FIELD_TARGET_TYPE,
     FIELD_UNION,
     FLAG_OFF,
+    FLAG_ON,
     PRIO_CRYSTAL,
     PRIO_DEUTERIUM,
     PRIO_FOOD,
@@ -53,9 +54,16 @@ from ogame_bot.game.endpoints import (
     Endpoint,
     ship_field,
 )
+from ogame_bot.game.models import HOLDING_MISSIONS
 
 NO_UNION = 0
 NO_HOLDING_TIME = 0
+FIELD_COLONY_SHIP = "cs"
+FIELD_RECYCLER = "recycler"
+COLONY_SHIP_ID = 208
+RECYCLER_ID = 209
+# The three above are local: `endpoints` lacks them. checkTarget gets cs/recycler = 1 when the
+# fleet holds a colony ship / recycler, like the game's own `fetchTargetPlayerData`.
 
 
 def _ship_fields(ships: Mapping[TechId, int]) -> dict[str, int]:
@@ -78,13 +86,14 @@ def _target_fields(target: Coords) -> dict[str, int]:
 
 
 def _parse_missions(orders: Any) -> tuple[Mission, ...]:
-    """Missions the game offers. `orders` is `{"<n>": true, ...}` (the game tests
-    `orders[missionId] === true`); a plain list of numbers is accepted too. Numbers `Mission`
-    does not know are skipped."""
+    """Missions the game offers. `orders` is indexed by mission id (the game tests
+    `orders[missionId] === true`): a `{"<n>": true}` map or a list whose true indices
+    count. Numbers `Mission` does not know are skipped."""
     if isinstance(orders, Mapping):
-        numbers = [int(key) for key, offered in orders.items() if offered is True]
+        offered = orders.items()
     else:
-        numbers = [int(n) for n in orders or []]
+        offered = enumerate(orders or [])
+    numbers = [int(key) for key, flag in offered if flag is True]
     known = {int(m) for m in Mission}
     return tuple(Mission(n) for n in numbers if n in known)
 
@@ -116,6 +125,10 @@ async def check_target(
     `TargetCheck`. An invalid target raises `GameActionError`.
     """
     form = {**_target_fields(target), FIELD_UNION: NO_UNION, **_ship_fields(ships)}
+    if COLONY_SHIP_ID in ships:
+        form[FIELD_COLONY_SHIP] = FLAG_ON
+    if RECYCLER_ID in ships:
+        form[FIELD_RECYCLER] = FLAG_ON
     raw = await _post(client, CHECK_TARGET, form, planet_id)
     return TargetCheck(
         inhabited=bool(raw.get("targetInhabited")),
@@ -130,7 +143,8 @@ async def check_target(
 def _send_form(order: FleetOrder) -> dict[str, int]:
     cargo = order.cargo
     union = NO_UNION if order.union_id is None else order.union_id
-    holding = NO_HOLDING_TIME if order.holding_hours is None else order.holding_hours
+    holds = order.mission in HOLDING_MISSIONS and order.holding_hours is not None
+    holding = order.holding_hours if holds else NO_HOLDING_TIME
     form = {
         **_ship_fields(order.ships),
         **_target_fields(order.target),
