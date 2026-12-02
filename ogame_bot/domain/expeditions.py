@@ -1,0 +1,185 @@
+"""Expedition policy: which ships go on each free expedition slot, and the dispatcher sending them.
+
+`plan_expeditions` is pure. `ExpeditionDispatcher` reads the status through a `FleetPort`, plans
+and sends; the port adapter over the real game is `live_fleet.LiveFleetPort`.
+"""
+
+import logging
+from collections.abc import Mapping
+from dataclasses import dataclass
+from typing import Protocol
+
+from ogame_bot.game.contracts import ActionResult, Catalog, Coords, FleetStatus, TechId
+
+logger = logging.getLogger(__name__)
+
+EXPLORER = "explorer"
+PROBE = "espionageProbe"
+
+
+@dataclass(frozen=True)
+class ExpeditionPolicy:
+    """How the bot sends expeditions. Ship groups are catalog keys."""
+
+    position: int = 16
+    speed: int = 100  # percent, as `FleetOrder.speed`
+    holding_hours: int = 1
+    cargo_keys: tuple[str, ...] = ("transporterLarge", "transporterSmall")
+    combat_priority: tuple[str, ...] = (
+        "reaper",
+        "destroyer",
+        "bomber",
+        "interceptor",
+        "battleship",
+        "cruiser",
+        "fighterHeavy",
+        "fighterLight",
+    )
+    single_slot_excluded: tuple[str, ...] = (
+        "recycler",
+        "colonyShip",
+        "solarSatellite",
+        "resbuggy",
+        "deathstar",
+    )
+
+
+@dataclass(frozen=True)
+class ExpeditionPlan:
+    """Ships of one expedition: ship TechId to a positive count."""
+
+    ships: Mapping[TechId, int]
+
+
+@dataclass(frozen=True)
+class SentExpedition:
+    """An expedition that the game accepted."""
+
+    plan: ExpeditionPlan
+    target: Coords
+
+
+class FleetPort(Protocol):
+    """What the dispatcher needs from the game, bound to ONE planet."""
+
+    async def fleet_status(self) -> FleetStatus:
+        """Slots in use and the ships docked on the planet."""
+        ...
+
+    async def send_expedition(
+        self, ships: Mapping[TechId, int], target_coords: Coords, policy: ExpeditionPolicy
+    ) -> ActionResult:
+        """Send `ships` on an expedition to `target_coords`; a refusal is a not-ok result."""
+        ...
+
+
+def free_slots(status: FleetStatus) -> int:
+    """Expeditions that can start now: bound by both the expedition and the fleet slots."""
+    return min(
+        status.expeditions_max - status.expeditions_used,
+        status.fleets_max - status.fleets_used,
+    )
+
+
+def _single_slot_plan(
+    status: FleetStatus, policy: ExpeditionPolicy, catalog: Catalog
+) -> tuple[ExpeditionPlan, ...]:
+    excluded = {catalog.resolve(key).id for key in policy.single_slot_excluded}
+    ships = {ship: n for ship, n in status.ships.items() if n > 0 and ship not in excluded}
+    return (ExpeditionPlan(ships),) if ships else ()
+
+
+def _best_combat(
+    docked: Mapping[TechId, int], policy: ExpeditionPolicy, catalog: Catalog
+) -> TechId | None:
+    for key in policy.combat_priority:
+        ship = catalog.resolve(key).id
+        if docked.get(ship, 0) > 0:
+            return ship
+    return None
+
+
+def _one_expedition(
+    docked: Mapping[TechId, int], slots_left: int, policy: ExpeditionPolicy, catalog: Catalog
+) -> dict[TechId, int]:
+    """Ships for the next expedition out of `docked`, with `slots_left` slots still to fill."""
+    explorer = catalog.resolve(EXPLORER).id
+    ships: dict[TechId, int] = {}
+    has_explorer = docked.get(explorer, 0) > 0
+    if has_explorer:
+        ships[explorer] = 1
+    combat = _best_combat(docked, policy, catalog)
+    if combat is not None:
+        ships[combat] = 1
+    probe = catalog.resolve(PROBE).id
+    if docked.get(probe, 0) > 0:
+        ships[probe] = 1
+    shared = [explorer, *(catalog.resolve(key).id for key in policy.cargo_keys)]
+    carries = has_explorer
+    for ship in shared:
+        spare = docked.get(ship, 0) - ships.get(ship, 0)
+        share = spare // slots_left if slots_left > 1 else spare
+        if share > 0:
+            ships[ship] = ships.get(ship, 0) + share
+            carries = carries or ship != explorer
+    return ships if carries else {}
+
+
+def _multi_slot_plans(
+    status: FleetStatus, free: int, policy: ExpeditionPolicy, catalog: Catalog
+) -> tuple[ExpeditionPlan, ...]:
+    docked = {ship: n for ship, n in status.ships.items() if n > 0}
+    plans: list[ExpeditionPlan] = []
+    for slots_left in range(free, 0, -1):
+        ships = _one_expedition(docked, slots_left, policy, catalog)
+        if not ships:
+            break
+        plans.append(ExpeditionPlan(ships))
+        for ship, count in ships.items():
+            docked[ship] -= count
+    return tuple(plans)
+
+
+def plan_expeditions(
+    status: FleetStatus, policy: ExpeditionPolicy, catalog: Catalog
+) -> tuple[ExpeditionPlan, ...]:
+    """One plan per expedition to send now, in send order (see the policy in the module docs).
+
+    Single-slot universe (`expeditions_max == 1`): everything that flies except the excluded
+    ships. Otherwise each expedition takes 1 explorer, the best combat ship, 1 probe and an even
+    share of the cargo and extra explorers over the slots still to fill; the last takes the rest.
+    No expedition leaves without cargo or an explorer.
+    """
+    free = free_slots(status)
+    if free <= 0:
+        return ()
+    if status.expeditions_max == 1:
+        return _single_slot_plan(status, policy, catalog)
+    return _multi_slot_plans(status, free, policy, catalog)
+
+
+class ExpeditionDispatcher:
+    """Keeps the free expedition slots of one planet busy, following the policy."""
+
+    def __init__(
+        self, port: FleetPort, policy: ExpeditionPolicy, home_coords: Coords, catalog: Catalog
+    ) -> None:
+        self._port = port
+        self._policy = policy
+        self._catalog = catalog
+        self._target = Coords(
+            home_coords.galaxy, home_coords.system, policy.position, home_coords.kind
+        )
+
+    async def advance(self) -> tuple[SentExpedition, ...]:
+        """Plan from the current status and send each plan in order; stops at the first refusal."""
+        status = await self._port.fleet_status()
+        sent: list[SentExpedition] = []
+        for plan in plan_expeditions(status, self._policy, self._catalog):
+            result = await self._port.send_expedition(plan.ships, self._target, self._policy)
+            if not result.ok:
+                logger.warning("expedition refused: %s; ships %s", result.message, dict(plan.ships))
+                break
+            logger.info("expedition sent to %s: ships %s", self._target, dict(plan.ships))
+            sent.append(SentExpedition(plan, self._target))
+        return tuple(sent)
