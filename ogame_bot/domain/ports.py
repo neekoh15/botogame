@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from ogame_bot.game.contracts import ActionResult, Resources, TechCategory, TechDetails, TechState
-from ogame_bot.planner.contracts import GameRules, ItemKey, QueuedJob
+from ogame_bot.planner.contracts import GameRules, ItemKey, PlayerClass, QueuedJob
 
 
 class GamePort(Protocol):
@@ -33,8 +33,9 @@ class GamePort(Protocol):
         ...
 
     async def queues(self) -> tuple[QueuedJob, ...]:
-        """Jobs the game is running. NOT READABLE YET: returns an empty tuple until the queue
-        reader lands, so callers must not treat empty as "idle" for certain."""
+        """Jobs the game is running on this planet: BUILDING, RESEARCH and SHIPYARD entries, each
+        with `planet_id` = the planet this port is bound to (the research queue is account-wide,
+        so every planet's port lists it). `finishes_in` is the seconds left."""
         ...
 
     async def build_building(self, key: ItemKey) -> ActionResult:
@@ -59,8 +60,10 @@ class ItemContext:
     """What every item object needs: the static rules, the current levels and its port.
 
     `levels` is called on demand, so items always see the levels of the last `refresh()`.
+    `player_class` feeds the duration formulas (the Discoverer researches faster).
     """
 
     rules: GameRules
     levels: LevelsProvider
     port: GamePort
+    player_class: PlayerClass
