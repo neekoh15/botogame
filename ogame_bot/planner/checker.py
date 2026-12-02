@@ -20,6 +20,7 @@ def check_paths(
     The timeline is projected only when there is no ERROR among the static issues (a broken path
     set would give a meaningless projection); otherwise `CheckReport.timeline` is None. Progress
     comes from `derive_progress` with `recorded` (empty when None), so unit progress counts.
-    Each entry of `Timeline.unscheduled` becomes an INFEASIBLE ERROR issue on its step. Issues keep path order, research path first.
+    Each entry of `Timeline.unscheduled` becomes an INFEASIBLE ERROR issue on its step.
+    Issues keep path order, research path first.
     """
     raise NotImplementedError
