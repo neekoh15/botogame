@@ -22,7 +22,11 @@ path_file = "planet-33612345.toml"
 ```
 
 `head_order` is the order startable queue heads are taken in when they compete for the same
-stock. File names are relative to the manifest. The planet position comes from `coords`.
+stock. File names are relative to the manifest. The planet position comes from `coords`
+(`PlanetEntry.position`).
+
+Source of truth when files disagree: the snapshot wins for world facts (`player_class`,
+`research_planet_id`, `max_temperature`); the manifest wins for paths and `head_order`.
 
 ## Path files: `research.toml`, `planet-<id>.toml`
 
@@ -58,8 +62,11 @@ until the planet has 20 in total, in batches.
 
 ## `progress.json`
 
-What the runner has recorded, so a restart resumes where it left off. Levels in the snapshot
-always win; this file only adds what the snapshot cannot show (units built toward a target).
+What the runner has recorded, so a restart resumes where it left off. Read from next to the
+manifest (`progress.json` in the same folder). Snapshot levels win. `done` is honoured only
+inside the per-(path, queue) prefix: a planet path mixes BUILDING and SHIPYARD steps that run
+in parallel, so each queue of a path has its own prefix of finished steps. `units_built` adds
+what the snapshot cannot show (units built toward a shipyard target).
 
 ```json
 {

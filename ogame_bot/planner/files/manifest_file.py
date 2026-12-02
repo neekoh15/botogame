@@ -17,6 +17,11 @@ class PlanetEntry:
     max_temperature: int
     path_file: str
 
+    @property
+    def position(self) -> int:
+        """The planet slot (1..15): the third part of `coords`."""
+        raise NotImplementedError
+
 
 @dataclass(frozen=True)
 class AccountManifest:

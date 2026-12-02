@@ -3,13 +3,10 @@
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 
-from ogame_bot.planner.paths import PathSet, PathSetProgress
+from ogame_bot.planner.paths import PathSet, PathSetProgress, StepRef
 from ogame_bot.planner.specs import GameRules, ItemKey, PlayerClass
-from ogame_bot.planner.states import Amounts, QueueKind
-from ogame_bot.planner.timeline import Job
-
-DEFAULT_HEAD_ORDER = (QueueKind.RESEARCH, QueueKind.BUILDING, QueueKind.SHIPYARD)
-"""Default order startable heads are taken in when they compete for the same stock."""
+from ogame_bot.planner.states import DEFAULT_HEAD_ORDER, Amounts, QueueKind
+from ogame_bot.planner.timeline import Job, WaitReason
 
 
 @dataclass(frozen=True)
@@ -49,8 +46,38 @@ def next_jobs(
     or nanite upgrade while the shipyard queue runs) and the paying planet can afford it now.
     Startable heads are taken by `view.head_order`, then by planet id; each started job
     deducts its cost before the next head is checked. Surplus never pulls step N+1 of a queue
-    before step N. Building/research jobs are one level (the level after the current one,
+    before step N. Job routing: a research job has `Job.planet_id = view.research_planet_id`
+    and is paid from that planet's stock; a planet job carries its own planet id. Job
+    durations use `DurationContext.levels` = account research plus the lab planet's
+    buildings for research steps, and account research plus that planet's levels for planet
+    steps. Building/research jobs are one level (the level after the current one,
     capped by the step target); a shipyard job is a batch of min(remaining units, affordable
     now), at least 1, with cost and duration of the whole batch.
+    """
+    raise NotImplementedError
+
+
+@dataclass(frozen=True)
+class BlockedHead:
+    """A queue head that did not start and why. `cost` is what it would cost (the whole batch
+    for a shipyard step, one unit's cost when nothing is affordable), None when it cannot be
+    priced (e.g. unknown item)."""
+
+    ref: StepRef
+    planet_id: int
+    wait: WaitReason
+    cost: Amounts | None = None
+
+
+def blocked_heads(
+    rules: GameRules, paths: PathSet, progress: PathSetProgress, view: WorldView
+) -> tuple[BlockedHead, ...]:
+    """The unfinished queue heads that `next_jobs` did not start, with their `WaitReason`.
+
+    Evaluated AFTER `next_jobs` has deducted the started costs: the `view` passed in must be the
+    one `next_jobs` left (stock reduced, started queues marked busy). Reason priority: QUEUE
+    (busy), DEPENDENCY (`after` not done), REQUIREMENTS, CONFLICT, RESOURCES. The simulator
+    uses it for the wait reasons of later jobs, for the soonest time a RESOURCES head becomes
+    affordable (`seconds_to_afford` on its `cost`), and to classify `Timeline.unscheduled`.
     """
     raise NotImplementedError
