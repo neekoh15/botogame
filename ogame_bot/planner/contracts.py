@@ -30,8 +30,8 @@ from ogame_bot.planner.specs import (
     PlayerClass,
     ProductionSpec,
     ResourceKind,
+    RoundMode,
     StorageSpec,
-    Target,
     UniverseParams,
 )
 from ogame_bot.planner.states import (
@@ -41,6 +41,7 @@ from ogame_bot.planner.states import (
     QueuedJob,
     QueueKind,
     Snapshot,
+    levels_of,
     queue_of,
 )
 from ogame_bot.planner.timeline import (
@@ -82,16 +83,17 @@ __all__ = [
     "QueuedJob",
     "RequirementCycleError",
     "ResourceKind",
+    "RoundMode",
     "ScheduledJob",
     "Severity",
     "Snapshot",
     "StepRef",
     "StorageSpec",
-    "Target",
     "Timeline",
     "UniverseParams",
     "UnknownItemError",
     "WaitReason",
+    "levels_of",
     "parse_ref",
     "queue_of",
 ]

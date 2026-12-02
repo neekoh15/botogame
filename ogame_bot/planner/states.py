@@ -7,6 +7,9 @@ from enum import StrEnum
 from ogame_bot.game.models import Cost, TechCategory
 from ogame_bot.planner.specs import ItemKey, PlanetParams, PlayerClass
 
+COVERS_EPSILON = 1e-6
+"""Float tolerance of `Amounts.covers`, so a stock that reaches a cost exactly is not refused."""
+
 
 class QueueKind(StrEnum):
     """The three independent build queues. Research is account-wide, the others per planet."""
@@ -70,11 +73,11 @@ class Amounts:
         return Amounts(self.metal * factor, self.crystal * factor, self.deuterium * factor)
 
     def covers(self, other: "Amounts") -> bool:
-        """True if each component is at least the one of `other`."""
+        """True if each component is at least the one of `other` (within `COVERS_EPSILON`)."""
         return (
-            self.metal >= other.metal
-            and self.crystal >= other.crystal
-            and self.deuterium >= other.deuterium
+            self.metal >= other.metal - COVERS_EPSILON
+            and self.crystal >= other.crystal - COVERS_EPSILON
+            and self.deuterium >= other.deuterium - COVERS_EPSILON
         )
 
 
@@ -95,6 +98,14 @@ class PlanetState:
     buildings: Mapping[ItemKey, int] = field(default_factory=dict)
     units: Mapping[ItemKey, int] = field(default_factory=dict)
     stock: Amounts = field(default_factory=Amounts)
+
+
+def levels_of(account: AccountState, planet: PlanetState) -> dict[ItemKey, int]:
+    """Levels visible to a planet: account research plus its buildings and units.
+
+    A key of the planet wins over the account's if both define it (no overlap in the catalog).
+    """
+    return {**account.research, **planet.buildings, **planet.units}
 
 
 @dataclass(frozen=True)
@@ -144,5 +155,4 @@ class Snapshot:
         This is the map requirements are checked against. A key of the planet wins over the
         account's if both define it (keys do not overlap in the real catalog).
         """
-        planet = self.planet(planet_id)
-        return {**self.account.research, **planet.buildings, **planet.units}
+        return levels_of(self.account, self.planet(planet_id))

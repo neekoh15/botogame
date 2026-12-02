@@ -11,8 +11,8 @@ from ogame_bot.planner.states import QueueKind
 RESEARCH_SCOPE = "research"
 PLANET_SCOPE_PREFIX = "planet-"
 _REF_SEPARATOR = ":"
-_STEP_ID = re.compile(r"[A-Za-z0-9_.\-]+")
-_PLANET_SCOPE = re.compile(rf"{PLANET_SCOPE_PREFIX}(\d+)")
+_STEP_ID = re.compile(r"[A-Za-z0-9_.\-]+", re.ASCII)
+_PLANET_SCOPE = re.compile(rf"{PLANET_SCOPE_PREFIX}(0|[1-9][0-9]*)", re.ASCII)
 
 
 def _check_scope(scope: str) -> None:
@@ -64,10 +64,10 @@ class PathStep:
     note: str = ""
 
     def __post_init__(self) -> None:
-        if not self.id:
-            raise ValueError("step id must not be empty")
+        if not _STEP_ID.fullmatch(self.id):
+            raise PathError(f"bad step id {self.id!r}: use letters, digits, '_', '.', '-'")
         if self.target < 1:
-            raise ValueError(f"step {self.id}: target must be >= 1, got {self.target}")
+            raise PathError(f"step {self.id}: target must be >= 1, got {self.target}")
 
 
 @dataclass(frozen=True)

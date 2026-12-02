@@ -28,6 +28,13 @@ class ResourceKind(StrEnum):
     ENERGY = "energy"
 
 
+class RoundMode(StrEnum):
+    """How a cost component is rounded to a multiple of `ItemSpec.round_to`."""
+
+    FLOOR = "floor"
+    NEAREST = "nearest"
+
+
 class PlayerClass(StrEnum):
     """Account class; may modify production, storage or speed through the formulas."""
 
@@ -84,9 +91,10 @@ class ItemSpec:
     """Rules of one item (building, research, ship, defense).
 
     Cost of level L (L >= 1) is `base_cost * factor**(L-1)`, each component floored to a
-    multiple of `round_to` (1 = plain floor; 100 for astrophysics-like techs). Units use
-    factor 1.0. `requires` maps an item key to the minimum level it must have; buildings are
-    checked on the planet, research on the account. `early_level_discount` marks buildings
+    multiple of `round_to` using `round_mode` (FLOOR by default; 1 = plain floor). Astrophysics
+    is expected to be NEAREST with round_to 100, pending live validation. Units use factor 1.0.
+    `requires` maps an item key to the minimum level it must have; buildings are checked on the
+    planet, research on the account. `early_level_discount` marks buildings
     whose duration uses the early-level reduction of `FormulaConstants`. `cargo` is the ship
     cargo capacity (0 for non-ships).
     """
@@ -96,6 +104,7 @@ class ItemSpec:
     base_cost: Cost
     factor: float = 1.0
     round_to: int = 1
+    round_mode: RoundMode = RoundMode.FLOOR
     requires: Mapping[ItemKey, int] = field(default_factory=dict)
     production: ProductionSpec | None = None
     storage: StorageSpec | None = None
@@ -122,7 +131,13 @@ class FormulaConstants:
         research:          (metal + crystal) / (divisor * (1 + lab level))
     Early-level discount: when an item flags it, the divisor is multiplied by
     `max(early_discount_base - level * early_discount_per_level, 1.0)`.
-    The `*_key` fields name the catalog items whose levels feed the duration formulas.
+    The `*_key` fields name the catalog items whose levels feed the duration and production
+    formulas. Research speed is `economy_speed * serverData researchDurationDivisor` (16 here,
+    not 8); `research_time_divisor` is the 1000 of the formula and is NOT that server value.
+    Each mine output gets `plasma_bonus_per_level[resource] * level(plasma_key)` added to its
+    multiplier, besides the position bonus. Floors: per output row (each resource), satellites
+    per unit before multiplying by the amount; mines are taken at 100% production. Durations
+    have a 1-second minimum, a named constant that lives in the durations module.
     """
 
     basic_income_metal: float = 30.0
@@ -133,7 +148,7 @@ class FormulaConstants:
     storage_scale: float = 2.5
     storage_exponent: float = 20 / 33
     building_duration_divisor: float = 2500.0
-    research_duration_divisor: float = 1000.0
+    research_time_divisor: float = 1000.0
     shipyard_duration_divisor: float = 2500.0
     early_discount_base: float = 4.0
     early_discount_per_level: float = 0.5
@@ -141,14 +156,28 @@ class FormulaConstants:
     nanite_key: ItemKey = "naniteFactory"
     shipyard_key: ItemKey = "shipyard"
     lab_key: ItemKey = "researchLaboratory"
+    plasma_key: ItemKey = "plasmaTechnology"
+    plasma_bonus_per_level: Mapping[ResourceKind, float] = field(
+        default_factory=lambda: {
+            ResourceKind.METAL: 0.01,
+            ResourceKind.CRYSTAL: 0.0066,
+            ResourceKind.DEUTERIUM: 0.0033,
+        }
+    )
 
 
 @dataclass(frozen=True)
 class UniverseParams:
-    """Speeds of the universe. Building and shipyard times use `economy_speed`."""
+    """Speeds and class bonuses of the universe. Building and shipyard times use `economy_speed`.
+
+    `research_speed` is the already multiplied research speed (see `FormulaConstants`).
+    The explorer bonuses apply to the Discoverer class (research time and expedition finds).
+    """
 
     economy_speed: float = 1.0
     research_speed: float = 1.0
+    explorer_research_bonus: float = 0.25
+    explorer_expedition_bonus: float = 0.5
 
     def __post_init__(self) -> None:
         if self.economy_speed <= 0 or self.research_speed <= 0:
@@ -167,18 +196,6 @@ class PlanetParams:
             raise ValueError(
                 f"position must be in {MIN_POSITION}..{MAX_PLANET_POSITION}, got {self.position}"
             )
-
-
-@dataclass(frozen=True)
-class Target:
-    """A goal of one item: a level (building/research) or an amount (ship/defense), >= 1."""
-
-    item: ItemKey
-    level_or_amount: int
-
-    def __post_init__(self) -> None:
-        if self.level_or_amount < 1:
-            raise ValueError(f"target of {self.item} must be >= 1, got {self.level_or_amount}")
 
 
 @dataclass(frozen=True)

@@ -4,15 +4,15 @@ from typing import Protocol
 
 from ogame_bot.planner.paths import PathSet, PathSetProgress
 from ogame_bot.planner.specs import GameRules
-from ogame_bot.planner.states import Amounts, Snapshot
+from ogame_bot.planner.states import AccountState, Amounts, PlanetState, Snapshot
 from ogame_bot.planner.timeline import Timeline
 
 
 class IncomeSource(Protocol):
     """Resource income of one planet."""
 
-    def rate(self, rules: GameRules, snapshot: Snapshot, planet_id: int) -> Amounts:
-        """Income per SECOND of `planet_id` at the levels in `snapshot` (research included)."""
+    def rate(self, rules: GameRules, planet: PlanetState, account: AccountState) -> Amounts:
+        """Income per SECOND of `planet` at its current levels and the account's research."""
         ...
 
 

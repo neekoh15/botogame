@@ -23,8 +23,10 @@ class WaitReason(StrEnum):
 class Job:
     """A concrete order: do `item` to `level_or_amount` on `planet_id`, paid with `cost`.
 
-    `path_index` is the position of the step in its path. `duration` is seconds. For a
-    shipyard step `level_or_amount` is the batch size to build now.
+    `path_index` is the position of the step in its path. `duration` is seconds. Building and
+    research jobs are one level each. A shipyard job is a batch: `level_or_amount` is the batch
+    size, `cost` and `duration` cover the whole batch. Batch size = min(remaining units of the
+    step, units affordable now), at least 1; it never waits for the full step to be affordable.
     """
 
     ref: StepRef
@@ -50,9 +52,11 @@ class ScheduledJob:
 class Timeline:
     """A projection: jobs in start order and the steps that could not be scheduled.
 
+    `taken_at` is the snapshot time (epoch seconds) that job times are relative to.
     `unscheduled` pairs each stuck step with what blocked it (deadlock, never affordable).
     """
 
+    taken_at: float = 0.0
     jobs: tuple[ScheduledJob, ...] = ()
     unscheduled: tuple[tuple[StepRef, WaitReason], ...] = ()
 
@@ -88,12 +92,16 @@ class Severity(StrEnum):
 
 @dataclass(frozen=True)
 class PathIssue:
-    """One finding. `ref` is None for issues of a whole path or of the set."""
+    """One finding. `ref` is None for issues of a whole path or of the set.
+
+    `related` lists other steps involved (e.g. the members of a deadlock cycle).
+    """
 
     ref: StepRef | None
     kind: IssueKind
     severity: Severity
     message: str
+    related: tuple[StepRef, ...] = ()
 
 
 @dataclass(frozen=True)

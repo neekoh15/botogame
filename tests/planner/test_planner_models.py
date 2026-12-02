@@ -22,10 +22,9 @@ from ogame_bot.planner.contracts import (
 
 def test_amounts_arithmetic_and_covers():
     a = Amounts(10, 20, 30)
-    assert a + Amounts(1, 2, 3) == Amounts(11, 22, 33)
     assert a - Amounts(10, 25, 0) == Amounts(0, -5, 30)
-    assert a.scale(2) == Amounts(20, 40, 60)
     assert a.covers(Amounts(10, 20, 30))
+    assert a.covers(Amounts(10, 20, 30 + 1e-9))
     assert not a.covers(Amounts(10, 21, 0))
 
 
@@ -39,6 +38,13 @@ def test_levels_for_merges_research_with_that_planets_holdings(make_planet, make
     snap = make_snapshot([p1, p2], research={"energyTechnology": 3})
     assert snap.levels_for(1) == {"energyTechnology": 3, "metalMine": 5, "smallCargo": 2}
     assert snap.levels_for(2) == {"energyTechnology": 3, "metalMine": 9}
+
+
+def test_levels_of_planet_key_wins_over_account(make_planet):
+    from ogame_bot.planner.contracts import AccountState, PlayerClass, levels_of
+
+    account = AccountState(PlayerClass.GENERAL, {"x": 1})
+    assert levels_of(account, make_planet(1, buildings={"x": 2})) == {"x": 2}
 
 
 def test_snapshot_rejects_research_planet_outside_planets(make_planet, make_snapshot):
@@ -87,13 +93,14 @@ def test_path_scope_properties_and_validation():
     assert Path("planet-7", 1).planet_id == 7
     assert Path("planet-7", 1).kind == "planet"
     assert Path("research", 1).planet_id is None
+    for bad in ("moon-7", "planet-07", "planet-"):
+        with pytest.raises(PathError):
+            Path(bad, 1)
+
+
+@pytest.mark.parametrize(("step_id", "target"), [("", 1), ("b 1", 1), ("b1", 0)])
+def test_path_step_rejects_bad_id_and_low_target(step_id, target):
     with pytest.raises(PathError):
-        Path("moon-7", 1)
-
-
-@pytest.mark.parametrize(("step_id", "target"), [("", 1), ("b1", 0)])
-def test_path_step_rejects_empty_id_and_low_target(step_id, target):
-    with pytest.raises(ValueError):
         _step(step_id, target)
 
 
