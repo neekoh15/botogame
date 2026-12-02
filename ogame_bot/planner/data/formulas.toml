@@ -1,0 +1,424 @@
+# Item specs and constants of the planner. Format: ogame_bot/planner/README.md.
+# Costs and requirements follow .all-aboard/research/guides/formulas.md (sections 1, 4);
+# entries not listed there come from the standard OGame rules and are unverified here.
+
+[constants.position_bonus.metal]
+6 = 0.17
+7 = 0.23
+8 = 0.35
+9 = 0.23
+10 = 0.17
+
+[constants.position_bonus.crystal]
+1 = 0.4
+2 = 0.296
+3 = 0.2
+
+[items.metalMine]
+category = "building"
+cost = { metal = 60, crystal = 15, deuterium = 0 }
+factor = 1.5
+requires = { }
+early_level_discount = true
+
+[items.metalMine.production]
+output = "metal"
+base = 30.0
+energy_use_base = 10.0
+
+[items.crystalMine]
+category = "building"
+cost = { metal = 48, crystal = 24, deuterium = 0 }
+factor = 1.6
+requires = { }
+early_level_discount = true
+
+[items.crystalMine.production]
+output = "crystal"
+base = 20.0
+energy_use_base = 10.0
+
+[items.deuteriumSynthesizer]
+category = "building"
+cost = { metal = 225, crystal = 75, deuterium = 0 }
+factor = 1.5
+requires = { }
+early_level_discount = true
+
+[items.deuteriumSynthesizer.production]
+output = "deuterium"
+base = 10.0
+energy_use_base = 20.0
+temp_offset = 1.44
+temp_slope = -0.004
+
+[items.solarPlant]
+category = "building"
+cost = { metal = 75, crystal = 30, deuterium = 0 }
+factor = 1.5
+requires = { }
+early_level_discount = true
+
+[items.solarPlant.production]
+output = "energy"
+base = 20.0
+
+[items.fusionPlant]
+category = "building"
+cost = { metal = 900, crystal = 360, deuterium = 180 }
+factor = 1.8
+requires = { deuteriumSynthesizer = 5, energyTechnology = 3 }
+early_level_discount = true
+
+[items.fusionPlant.production]
+output = "energy"
+base = 30.0
+growth = 1.05
+growth_tech = "energyTechnology"
+growth_per_tech = 0.01
+fuel_base = 10.0
+
+[items.metalStorage]
+category = "building"
+cost = { metal = 1000, crystal = 0, deuterium = 0 }
+factor = 2
+requires = { }
+early_level_discount = true
+
+[items.metalStorage.storage]
+resource = "metal"
+
+[items.crystalStorage]
+category = "building"
+cost = { metal = 1000, crystal = 500, deuterium = 0 }
+factor = 2
+requires = { }
+early_level_discount = true
+
+[items.crystalStorage.storage]
+resource = "crystal"
+
+[items.deuteriumStorage]
+category = "building"
+cost = { metal = 1000, crystal = 1000, deuterium = 0 }
+factor = 2
+requires = { }
+early_level_discount = true
+
+[items.deuteriumStorage.storage]
+resource = "deuterium"
+
+[items.roboticsFactory]
+category = "building"
+cost = { metal = 400, crystal = 120, deuterium = 200 }
+factor = 2
+requires = { }
+early_level_discount = true
+
+[items.shipyard]
+category = "building"
+cost = { metal = 400, crystal = 200, deuterium = 100 }
+factor = 2
+requires = { roboticsFactory = 2 }
+early_level_discount = true
+
+[items.researchLaboratory]
+category = "building"
+cost = { metal = 200, crystal = 400, deuterium = 200 }
+factor = 2
+requires = { }
+early_level_discount = true
+
+[items.allianceDepot]
+category = "building"
+cost = { metal = 20000, crystal = 40000, deuterium = 0 }
+factor = 2
+requires = { }
+early_level_discount = true
+
+[items.missileSilo]
+category = "building"
+cost = { metal = 20000, crystal = 20000, deuterium = 1000 }
+factor = 2
+requires = { shipyard = 1 }
+early_level_discount = true
+
+[items.naniteFactory]
+category = "building"
+cost = { metal = 1000000, crystal = 500000, deuterium = 100000 }
+factor = 2
+requires = { roboticsFactory = 10, computerTechnology = 10 }
+
+[items.terraformer]
+category = "building"
+cost = { metal = 0, crystal = 50000, deuterium = 100000 }
+factor = 2
+requires = { naniteFactory = 1, energyTechnology = 12 }
+early_level_discount = true
+
+[items.repairDock]
+category = "building"
+cost = { metal = 200, crystal = 0, deuterium = 50 }
+factor = 5
+requires = { shipyard = 2 }
+early_level_discount = true
+
+[items.iaScanner]
+category = "building"
+cost = { metal = 0, crystal = 0, deuterium = 0 }
+requires = { }
+early_level_discount = true
+
+[items.energyTechnology]
+category = "research"
+cost = { metal = 0, crystal = 800, deuterium = 400 }
+factor = 2
+requires = { researchLaboratory = 1 }
+
+[items.laserTechnology]
+category = "research"
+cost = { metal = 200, crystal = 100, deuterium = 0 }
+factor = 2
+requires = { researchLaboratory = 1, energyTechnology = 2 }
+
+[items.ionTechnology]
+category = "research"
+cost = { metal = 1000, crystal = 300, deuterium = 100 }
+factor = 2
+requires = { researchLaboratory = 4, energyTechnology = 4, laserTechnology = 5 }
+
+[items.hyperspaceTechnology]
+category = "research"
+cost = { metal = 0, crystal = 4000, deuterium = 2000 }
+factor = 2
+requires = { researchLaboratory = 7, energyTechnology = 5, shieldingTechnology = 5 }
+
+[items.plasmaTechnology]
+category = "research"
+cost = { metal = 2000, crystal = 4000, deuterium = 1000 }
+factor = 2
+requires = { researchLaboratory = 4, energyTechnology = 8, laserTechnology = 10, ionTechnology = 5 }
+
+[items.combustionDriveTechnology]
+category = "research"
+cost = { metal = 400, crystal = 0, deuterium = 600 }
+factor = 2
+requires = { researchLaboratory = 1, energyTechnology = 1 }
+
+[items.impulseDriveTechnology]
+category = "research"
+cost = { metal = 2000, crystal = 4000, deuterium = 600 }
+factor = 2
+requires = { researchLaboratory = 2, energyTechnology = 1 }
+
+[items.hyperspaceDriveTechnology]
+category = "research"
+cost = { metal = 10000, crystal = 20000, deuterium = 6000 }
+factor = 2
+requires = { researchLaboratory = 7, hyperspaceTechnology = 3 }
+
+[items.espionageTechnology]
+category = "research"
+cost = { metal = 200, crystal = 1000, deuterium = 200 }
+factor = 2
+requires = { researchLaboratory = 3 }
+
+[items.computerTechnology]
+category = "research"
+cost = { metal = 0, crystal = 400, deuterium = 600 }
+factor = 2
+requires = { researchLaboratory = 1 }
+
+[items.astrophysicsTechnology]
+category = "research"
+cost = { metal = 4000, crystal = 8000, deuterium = 4000 }
+factor = 1.75
+round_to = 100
+round_mode = "nearest"
+requires = { researchLaboratory = 3, espionageTechnology = 4, impulseDriveTechnology = 3 }
+
+[items.researchNetworkTechnology]
+category = "research"
+cost = { metal = 240000, crystal = 400000, deuterium = 160000 }
+factor = 2
+requires = { researchLaboratory = 10, computerTechnology = 8, hyperspaceTechnology = 8 }
+
+[items.gravitonTechnology]
+category = "research"
+cost = { metal = 0, crystal = 0, deuterium = 0 }
+factor = 3
+requires = { researchLaboratory = 12 }
+
+[items.weaponsTechnology]
+category = "research"
+cost = { metal = 800, crystal = 200, deuterium = 0 }
+factor = 2
+requires = { researchLaboratory = 4 }
+
+[items.shieldingTechnology]
+category = "research"
+cost = { metal = 200, crystal = 600, deuterium = 0 }
+factor = 2
+requires = { researchLaboratory = 6, energyTechnology = 3 }
+
+[items.armorTechnology]
+category = "research"
+cost = { metal = 1000, crystal = 0, deuterium = 0 }
+factor = 2
+requires = { researchLaboratory = 2 }
+
+[items.transporterSmall]
+category = "ship"
+cost = { metal = 2000, crystal = 2000, deuterium = 0 }
+requires = { shipyard = 2, combustionDriveTechnology = 2 }
+cargo = 5000
+
+[items.transporterLarge]
+category = "ship"
+cost = { metal = 6000, crystal = 6000, deuterium = 0 }
+requires = { shipyard = 4, combustionDriveTechnology = 6 }
+cargo = 25000
+
+[items.fighterLight]
+category = "ship"
+cost = { metal = 3000, crystal = 1000, deuterium = 0 }
+requires = { shipyard = 1, combustionDriveTechnology = 1 }
+cargo = 50
+
+[items.fighterHeavy]
+category = "ship"
+cost = { metal = 6000, crystal = 4000, deuterium = 0 }
+requires = { shipyard = 3, armorTechnology = 2, impulseDriveTechnology = 2 }
+cargo = 100
+
+[items.cruiser]
+category = "ship"
+cost = { metal = 20000, crystal = 7000, deuterium = 2000 }
+requires = { shipyard = 5, impulseDriveTechnology = 4, ionTechnology = 2 }
+cargo = 800
+
+[items.battleship]
+category = "ship"
+cost = { metal = 45000, crystal = 15000, deuterium = 0 }
+requires = { shipyard = 7, hyperspaceDriveTechnology = 4 }
+cargo = 1500
+
+[items.interceptor]
+category = "ship"
+cost = { metal = 30000, crystal = 40000, deuterium = 15000 }
+requires = { shipyard = 8, laserTechnology = 12, hyperspaceDriveTechnology = 5 }
+cargo = 750
+
+[items.bomber]
+category = "ship"
+cost = { metal = 50000, crystal = 25000, deuterium = 15000 }
+requires = { shipyard = 8, impulseDriveTechnology = 6, plasmaTechnology = 5 }
+cargo = 500
+
+[items.destroyer]
+category = "ship"
+cost = { metal = 60000, crystal = 50000, deuterium = 15000 }
+requires = { shipyard = 9, hyperspaceDriveTechnology = 6 }
+cargo = 2000
+
+[items.deathstar]
+category = "ship"
+cost = { metal = 5000000, crystal = 4000000, deuterium = 1000000 }
+requires = { shipyard = 12, hyperspaceDriveTechnology = 7, gravitonTechnology = 1 }
+cargo = 1000000
+
+[items.reaper]
+category = "ship"
+cost = { metal = 85000, crystal = 55000, deuterium = 20000 }
+requires = { shipyard = 10, hyperspaceTechnology = 6, shieldingTechnology = 6 }
+cargo = 10000
+
+[items.explorer]
+category = "ship"
+cost = { metal = 8000, crystal = 15000, deuterium = 8000 }
+requires = { shipyard = 5, hyperspaceDriveTechnology = 2, shieldingTechnology = 4 }
+cargo = 10000
+
+[items.colonyShip]
+category = "ship"
+cost = { metal = 10000, crystal = 20000, deuterium = 10000 }
+requires = { shipyard = 4, impulseDriveTechnology = 3 }
+cargo = 7500
+
+[items.recycler]
+category = "ship"
+cost = { metal = 10000, crystal = 6000, deuterium = 2000 }
+requires = { shipyard = 4, combustionDriveTechnology = 6, shieldingTechnology = 2 }
+cargo = 20000
+
+[items.espionageProbe]
+category = "ship"
+cost = { metal = 0, crystal = 1000, deuterium = 0 }
+requires = { shipyard = 3, combustionDriveTechnology = 3, espionageTechnology = 2 }
+
+[items.solarSatellite]
+category = "ship"
+cost = { metal = 0, crystal = 2000, deuterium = 500 }
+requires = { shipyard = 1 }
+
+[items.solarSatellite.production]
+output = "energy"
+base = 1.0
+growth = 1.0
+temp_offset = 23.333333333333332
+temp_slope = 0.16666666666666666
+
+[items.resbuggy]
+category = "ship"
+cost = { metal = 2000, crystal = 2000, deuterium = 1000 }
+requires = { shipyard = 4, combustionDriveTechnology = 4, armorTechnology = 4, laserTechnology = 4 }
+
+[items.rocketLauncher]
+category = "defense"
+cost = { metal = 2000, crystal = 0, deuterium = 0 }
+requires = { shipyard = 1 }
+
+[items.laserCannonLight]
+category = "defense"
+cost = { metal = 1500, crystal = 500, deuterium = 0 }
+requires = { shipyard = 2, energyTechnology = 1, laserTechnology = 3 }
+
+[items.laserCannonHeavy]
+category = "defense"
+cost = { metal = 6000, crystal = 2000, deuterium = 0 }
+requires = { shipyard = 4, energyTechnology = 3, laserTechnology = 6 }
+
+[items.gaussCannon]
+category = "defense"
+cost = { metal = 20000, crystal = 15000, deuterium = 2000 }
+requires = { shipyard = 6, energyTechnology = 6, weaponsTechnology = 3, shieldingTechnology = 1 }
+
+[items.ionCannon]
+category = "defense"
+cost = { metal = 5000, crystal = 3000, deuterium = 0 }
+requires = { shipyard = 4, ionTechnology = 4 }
+
+[items.plasmaCannon]
+category = "defense"
+cost = { metal = 50000, crystal = 50000, deuterium = 30000 }
+requires = { shipyard = 8, plasmaTechnology = 7 }
+
+[items.shieldDomeSmall]
+category = "defense"
+cost = { metal = 10000, crystal = 10000, deuterium = 0 }
+requires = { shipyard = 1, shieldingTechnology = 2 }
+
+[items.shieldDomeLarge]
+category = "defense"
+cost = { metal = 50000, crystal = 50000, deuterium = 0 }
+requires = { shipyard = 6, shieldingTechnology = 6 }
+
+[items.missileInterceptor]
+category = "defense"
+cost = { metal = 8000, crystal = 0, deuterium = 2000 }
+requires = { missileSilo = 1 }
+
+[items.missileInterplanetary]
+category = "defense"
+cost = { metal = 12500, crystal = 2500, deuterium = 10000 }
+requires = { missileSilo = 4, impulseDriveTechnology = 1 }
