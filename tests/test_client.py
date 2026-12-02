@@ -108,10 +108,26 @@ def test_invalid_token_retries_once_with_reread_token() -> None:
 
 
 async def _test_invalid_token_retries_once_with_reread_token() -> None:
-    page = FakePage([SECRET, "tok-fresh"], ["<html>login</html>", _json(success=True)])
+    bad = _json(errors=[{"message": "Invalid token"}])
+    page = FakePage([SECRET, "tok-fresh"], [bad, _json(success=True)])
     await _client(page).post_action("p", "c", "a", {})
     assert len(page.fetches) == 2
     assert parse_qs(page.fetches[1]["body"])["token"] == ["tok-fresh"]
+
+
+def test_non_json_post_is_not_resent_but_rereads_token() -> None:
+    page = FakePage([SECRET, "tok-fresh"], ["<html>login</html>"])
+    client = _client(page)
+    with pytest.raises(TokenError):
+        asyncio.run(client.post_action("p", "c", "a", {}))
+    assert len(page.fetches) == 1
+    assert page.tokens == []
+
+
+def test_non_json_get_is_retried_once() -> None:
+    page = FakePage(["tok"], ["<html>login</html>", _json(foo=1)])
+    assert asyncio.run(_client(page).get_json("p", "c", "a"))["foo"] == 1
+    assert len(page.fetches) == 2
 
 
 def test_second_token_failure_raises_without_leaking_token() -> None:
