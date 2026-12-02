@@ -4,9 +4,9 @@ import asyncio
 
 import pytest
 
-from ogame_bot.domain import items as items_module
-from ogame_bot.domain.items import Building, Research, ShipType
+from ogame_bot.domain.items import Building, Research, ShipType, record_states
 from ogame_bot.domain.ports import ItemContext
+from ogame_bot.game.contracts import TechCategory, TechState, TechStatus
 from ogame_bot.planner.contracts import Amounts, PlayerClass
 
 
@@ -47,24 +47,13 @@ def test_requirements_met_when_every_level_is_reached(rules, techs, port):
     assert _make(Research, "laserTechnology", rules, techs, port, levels).requirements_met()
 
 
-def test_duration_uses_the_next_level_and_the_context(rules, techs, port, monkeypatch):
-    seen = {}
-
-    def fake_duration(rules_, item, n, context):
-        seen.update(item=item, n=n, levels=dict(context.levels), cls=context.player_class)
-        return 42.0
-
-    monkeypatch.setattr(items_module, "duration_seconds", fake_duration)
-    levels = {"roboticsFactory": 3}
-    mine = _make(Building, "metalMine", rules, techs, port, levels, PlayerClass.DISCOVERER)
-    mine.record(5)
-    assert mine.next_duration() == 42.0
-    assert seen == {
-        "item": "metalMine",
-        "n": 6,
-        "levels": levels,
-        "cls": PlayerClass.DISCOVERER,
-    }
+def test_research_is_faster_for_the_discoverer(rules, techs, port):
+    levels = {"researchLaboratory": 2}
+    general = _make(Research, "energyTechnology", rules, techs, port, levels, PlayerClass.GENERAL)
+    discoverer = _make(
+        Research, "energyTechnology", rules, techs, port, levels, PlayerClass.DISCOVERER
+    )
+    assert discoverer.next_duration() < general.next_duration()
 
 
 def test_upgrade_goes_through_the_port_and_keeps_the_level(rules, techs, port):
@@ -111,3 +100,16 @@ def test_observe_of_an_unlisted_item_raises(rules, techs, fake_port):
     mine = _make(Building, "metalMine", rules, techs, fake_port)
     with pytest.raises(LookupError):
         asyncio.run(mine.observe())
+
+
+def test_record_states_skips_techs_the_rules_do_not_know(rules, techs, port, caplog):
+    ctx = ItemContext(rules, dict, port, PlayerClass.GENERAL)
+    unknown = port.techs["metalMine"].__class__(
+        999, "mysteryBuilding", "Mystery", TechCategory.BUILDING, "x"
+    )
+    known = TechState(techs["metalMine"], 3, TechStatus.AVAILABLE)
+    items = {}
+    with caplog.at_level("DEBUG"):
+        record_states(items, [TechState(unknown, 1, TechStatus.AVAILABLE), known], ctx, Building)
+    assert list(items) == ["metalMine"]
+    assert "mysteryBuilding" in caplog.text

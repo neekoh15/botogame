@@ -66,4 +66,4 @@ class ItemContext:
     rules: GameRules
     levels: LevelsProvider
     port: GamePort
-    player_class: PlayerClass = PlayerClass.GENERAL
+    player_class: PlayerClass

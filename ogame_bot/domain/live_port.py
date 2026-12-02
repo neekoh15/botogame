@@ -1,6 +1,7 @@
 """`GamePort` over the real game: wraps `game.state`, `game.actions` and `game.queues` for one
 planet."""
 
+import logging
 from functools import partial
 
 from ogame_bot.game import actions, queues, state
@@ -14,7 +15,10 @@ from ogame_bot.game.contracts import (
     TechDetails,
     TechState,
 )
+from ogame_bot.game.errors import UnknownTechError
 from ogame_bot.planner.contracts import ItemKey, QueuedJob, QueueKind
+
+logger = logging.getLogger(__name__)
 
 
 class LiveGamePort:
@@ -45,7 +49,8 @@ class LiveGamePort:
             (QueueKind.RESEARCH, current.research),
             (QueueKind.SHIPYARD, current.shipyard),
         )
-        return tuple(self._job(kind, entry) for kind, entry in slots if entry is not None)
+        jobs = (self._job(kind, entry) for kind, entry in slots if entry is not None)
+        return tuple(job for job in jobs if job is not None)
 
     async def build_building(self, key: ItemKey) -> ActionResult:
         return await actions.build_building(
@@ -66,6 +71,10 @@ class LiveGamePort:
             self.client, self.catalog, reader, key, amount, planet_id=self.planet_id
         )
 
-    def _job(self, kind: QueueKind, entry: QueueEntry) -> QueuedJob:
-        item = self.catalog.resolve(entry.tech_id).key
+    def _job(self, kind: QueueKind, entry: QueueEntry) -> QueuedJob | None:
+        try:
+            item = self.catalog.resolve(entry.tech_id).key
+        except UnknownTechError:
+            logger.debug("skipping %s queue entry: unknown tech id %s", kind, entry.tech_id)
+            return None
         return QueuedJob(kind, self.planet_id, item, entry.level_or_amount, entry.seconds_left)

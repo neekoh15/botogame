@@ -5,13 +5,14 @@
       UnitItem     (amount)  -> ShipType, DefenseType
 
 Levels and amounts change only when observed (`observe()` or a refresh), never optimistically
-after an action. Costs and
-durations come from the planner formulas fed with `ctx.rules` and `ctx.levels()`.
+after an action. Costs and durations come from the planner formulas fed with `ctx.rules` and
+`ctx.levels()`.
 
 Not covered yet: lifeform buildings/research need their own port methods, and expeditions will
 use a separate `FleetPort` Protocol, not `GamePort`.
 """
 
+import logging
 from abc import ABC, abstractmethod
 from collections.abc import Iterable
 from typing import TypeVar
@@ -22,6 +23,8 @@ from ogame_bot.planner.contracts import Amounts, ItemKey, ItemSpec
 from ogame_bot.planner.formulas.costs import cost_at, units_cost
 from ogame_bot.planner.formulas.durations import DurationContext, duration_seconds
 from ogame_bot.planner.formulas.requirements import missing_requirements
+
+logger = logging.getLogger(__name__)
 
 
 class Item(ABC):
@@ -152,11 +155,12 @@ def record_states(
 ) -> None:
     """Store each listed state in `items`, creating the `kind` item the first time it shows up.
 
-    Techs the rules do not know (no spec to price them) are not tracked and skipped.
+    Techs the rules do not know (no spec to price them) are not tracked: skipped, logged at debug.
     """
     for state in states:
         key = state.tech.key
         if key not in ctx.rules.items:
+            logger.debug("skipping %s: not in the rules", key)
             continue
         if key not in items:
             items[key] = kind(key, state.tech, ctx.rules.spec(key), ctx)

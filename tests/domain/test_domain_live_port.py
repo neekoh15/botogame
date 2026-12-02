@@ -8,6 +8,7 @@ import pytest
 from ogame_bot.domain.live_port import LiveGamePort
 from ogame_bot.game import endpoints
 from ogame_bot.game.contracts import TechCategory
+from ogame_bot.game.errors import UnknownTechError
 from ogame_bot.planner.contracts import QueuedJob, QueueKind
 from tests.fakes import FakeGameClient
 
@@ -53,3 +54,19 @@ def test_details_resolve_the_item_key_to_the_catalog_tech(catalog):
     details = asyncio.run(port.details("metalMine"))
     assert details.tech.category is TechCategory.BUILDING
     assert details.tech.key == "metalMine"
+
+
+def test_queue_entry_with_an_unknown_tech_id_is_skipped(catalog):
+    html = (FIXTURES / "overview_active.html").read_text(encoding="utf-8")
+    known = catalog.resolve(2)
+
+    class _Partial:
+        def resolve(self, ref):
+            if ref == 106:
+                raise UnknownTechError("unknown technology 106")
+            return catalog.resolve(ref)
+
+    client = FakeGameClient().script("get_html", endpoints.COMPONENT_OVERVIEW, None, html)
+    jobs = asyncio.run(LiveGamePort(client, _Partial(), PLANET_ID).queues())
+    assert [j.queue for j in jobs] == [QueueKind.BUILDING, QueueKind.SHIPYARD]
+    assert jobs[0].item == known.key
