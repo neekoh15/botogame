@@ -18,7 +18,7 @@ def build_account(
     paths: PathSet,
     income: IncomeSource,
 ) -> Account:
-    """Create the account, its planets (each with `port_for(planet_id)` and `income`) and one item object
-    per catalog tech of the matching category, and attach `paths` to the account and planets.
+    """Create the account, its planets (each with `port_for(planet_id)` and
+    `income`) and one item object per catalog tech of the matching category, and attach `paths` to the account and planets.
     Items start at level/amount 0; call `Account.refresh()` to read the real ones."""
     raise NotImplementedError
