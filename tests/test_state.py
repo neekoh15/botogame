@@ -1,16 +1,28 @@
 import asyncio
 import json
+import logging
 import re
 from pathlib import Path
 
+import pytest
+
 from ogame_bot.game import endpoints
-from ogame_bot.game.contracts import Coords, Cost, Mission, Tech, TechCategory, TechStatus
+from ogame_bot.game.contracts import (
+    Coords,
+    Cost,
+    GameError,
+    Mission,
+    Tech,
+    TechCategory,
+    TechStatus,
+)
 from ogame_bot.game.state import (
     get_event_counts,
     get_fleet_events,
     get_resources,
     get_tech_details,
     get_tech_states,
+    parse_tech_list,
 )
 from tests.fakes import FakeGameClient
 
@@ -143,3 +155,24 @@ def test_fleet_events_parse_rows_and_skip_unparseable_ids():
 def test_fleet_events_empty_list():
     html = '<table id="eventContent"><tbody></tbody></table>'
     assert asyncio.run(get_fleet_events(_events_client(html))) == []
+
+
+def test_tech_details_without_content_raises_game_error_naming_the_endpoint():
+    client = FakeGameClient().script("get_json", "technologydetails", "getDetails", {"content": {}})
+    with pytest.raises(GameError, match="technologydetails/getDetails"):
+        asyncio.run(get_tech_details(client, LIGHT_FIGHTER))
+
+
+def test_fleet_events_without_eventlist_return_empty_and_warn(caplog):
+    client = FakeGameClient().script("get_json", "eventlist", "catchEvents", {"status": "x"})
+    with caplog.at_level(logging.WARNING):
+        assert asyncio.run(get_fleet_events(client)) == []
+    assert "eventlist" in caplog.text
+
+
+def test_tech_list_skips_rows_with_unknown_status():
+    html = (
+        '<ul><li class="technology" data-technology="1" data-status="on"></li>'
+        '<li class="technology" data-technology="2" data-status="weird"></li></ul>'
+    )
+    assert list(parse_tech_list(html)) == [1]

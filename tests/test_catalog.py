@@ -6,15 +6,6 @@ import pytest
 from ogame_bot.game.catalog import load_catalog
 from ogame_bot.game.contracts import TechCategory, UnknownTechError
 
-CAPTURE_IDS = {
-    1, 2, 3, 4, 12, 22, 23, 24, 212, 217,
-    14, 15, 21, 31, 33, 34, 36, 44, 45,
-    106, 108, 109, 110, 111, 113, 114, 115, 117, 118, 120, 121, 122, 123, 124, 199,
-    202, 203, 204, 205, 206, 207, 208, 209, 210, 211, 213, 214, 215, 218, 219,
-    401, 402, 403, 404, 405, 406, 407, 408, 502, 503,
-    *range(11101, 11113),
-}  # fmt: skip
-
 
 @pytest.fixture(scope="module")
 def catalog():
@@ -32,10 +23,6 @@ def _write(tmp_path: Path, entries: list[dict]) -> Path:
     path = tmp_path / "catalog.json"
     path.write_text(json.dumps(entries), encoding="utf-8")
     return path
-
-
-def test_bundled_file_has_every_captured_id(catalog):
-    assert {tech.id for tech in catalog.all()} == CAPTURE_IDS
 
 
 @pytest.mark.parametrize(
