@@ -12,7 +12,7 @@ from ogame_bot.domain.items import ShipType
 from ogame_bot.domain.path_runner import ExecutedOrder
 from ogame_bot.domain.planet import Planet
 from ogame_bot.game.contracts import FleetStatus
-from ogame_bot.game.errors import GameActionError
+from ogame_bot.game.errors import GameActionError, GameError
 from ogame_bot.planner.contracts import Amounts, QueueKind
 
 logger = logging.getLogger(__name__)
@@ -72,7 +72,11 @@ class CargoStandingOrder:
         explorer = planet.ships.get(EXPLORER)
         if explorer is None or not explorer.requirements_met():
             return 0
-        status = await self._fleet.fleet_status()
+        try:
+            status = await self._fleet.fleet_status()
+        except GameError as exc:
+            logger.warning("standing: fleet status unreadable, no pathfinder top-up: %s", exc)
+            return 0
         slots = min(status.expeditions_max, status.fleets_max)
         return slots - (explorer.amount + status.expeditions_used + explorers_ordered)
 

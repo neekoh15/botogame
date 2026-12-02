@@ -90,7 +90,10 @@ class AccountRunner:
         await self.account.refresh()
         standing: list[ExecutedOrder] = []
         for strategy in self.standing:
-            standing.extend(await strategy.run(self.account, now))
+            try:
+                standing.extend(await strategy.run(self.account, now))
+            except Exception:  # one strategy must not abort the tick
+                logger.exception("standing strategy %s failed", type(strategy).__name__)
         for planet_id in dict.fromkeys(order.planet_id for order in standing):
             await self.account.planet(planet_id).refresh()
         paths = self.account.path_set()
@@ -126,7 +129,10 @@ class AccountRunner:
             logger.warning("%s: refused: %s", what, result.message)
             return False
         logger.info("%s: accepted", what)
-        self._record(job, target, isinstance(item, UnitItem))
+        try:
+            self._record(job, target, isinstance(item, UnitItem))
+        except OSError as exc:
+            logger.error("%s: accepted but progress could not be saved: %s", what, exc)
         return True
 
     def _item_of(self, job: Job) -> Item:

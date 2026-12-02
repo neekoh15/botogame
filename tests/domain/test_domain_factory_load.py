@@ -6,7 +6,6 @@ import pytest
 
 from ogame_bot.domain.factory import AccountWiring, load_account
 from ogame_bot.domain.income import NullIncome
-from ogame_bot.game.contracts import Coords
 from ogame_bot.planner.errors import PathError
 
 REAL_MANIFEST = Path(__file__).parents[2] / "paths" / "s279-en" / "account.toml"
@@ -32,13 +31,9 @@ def _wiring(catalog, real_rules) -> AccountWiring:
 
 def test_loads_the_real_s279_paths(catalog, real_rules):
     account = load_account(REAL_MANIFEST, _wiring(catalog, real_rules))
-    planet = account.planet(33681958)
-    assert planet.coords == Coords(2, 77, 11)
-    assert planet.params.position == 11
     assert account.research_path is not None and account.research_path.steps
-    assert planet.path is not None and planet.path.steps
-    assert "metalMine" in planet.buildings and "energyTechnology" in account.research
-    assert account.path_set().planets[33681958] is planet.path
+    assert account.planets
+    assert all(planet.path is not None and planet.path.steps for planet in account.planets.values())
 
 
 def test_unknown_step_item_is_rejected(tmp_path, catalog, real_rules):

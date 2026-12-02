@@ -1,6 +1,8 @@
 """JsonProgressRecorder: round trip through the file and restore into an account."""
 
-from ogame_bot.domain.progress_store import JsonProgressRecorder, progress_file_for
+import pytest
+
+from ogame_bot.domain.progress_store import JsonProgressRecorder
 from ogame_bot.planner.contracts import StepRef
 
 
@@ -32,5 +34,16 @@ def test_restore_into_loads_the_account_progress(make_real_account, tmp_path):
     assert account.planet(1).progress.units_built[StepRef("planet-1", "s1")] == 4
 
 
-def test_progress_file_sits_next_to_the_manifest(tmp_path):
-    assert progress_file_for(tmp_path / "account.toml") == tmp_path / "progress.json"
+def test_failed_write_leaves_the_old_file_intact(tmp_path, monkeypatch):
+    file = tmp_path / "progress.json"
+    recorder = JsonProgressRecorder(file)
+    recorder.record_done(StepRef("research", "r1"))
+
+    def broken_replace(src, dst):
+        raise OSError("disk full")
+
+    monkeypatch.setattr("ogame_bot.planner.files.progress_file.os.replace", broken_replace)
+    with pytest.raises(OSError):
+        recorder.record_done(StepRef("research", "r2"))
+    monkeypatch.undo()
+    assert JsonProgressRecorder(file).progress.done == {StepRef("research", "r1")}

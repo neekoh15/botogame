@@ -108,6 +108,32 @@ def test_game_error_stops_only_its_queue(make_real_account, tmp_path):
     assert [job.item for job in result.jobs] == ["energyTechnology"]
 
 
+def test_failing_strategy_does_not_abort_the_tick(make_real_account, tmp_path):
+    account, _ = make_real_account(LAB, RICH, RESEARCH, PLANET)
+
+    class Broken:
+        async def run(self, acc, now):
+            raise RuntimeError("boom")
+
+    runner, _ = _runner(account, tmp_path, [Broken()])
+    result = asyncio.run(runner.advance(0.0))
+    assert result.standing == ()
+    assert [job.item for job in result.jobs] == ["energyTechnology", "metalMine"]
+
+
+def test_recorder_failure_after_acceptance_keeps_the_rest_of_the_tick(make_real_account, tmp_path):
+    account, _ = make_real_account({**LAB, "metalMine": 2}, RICH, RESEARCH, PLANET)
+    runner, recorder = _runner(account, tmp_path)
+
+    def fail(ref):
+        raise OSError("disk full")
+
+    recorder.record_done = fail
+    result = asyncio.run(runner.advance(0.0))
+    # research (target 1) and metalMine (2 -> 3, target) both finish; both recorders fail
+    assert [job.item for job in result.jobs] == ["energyTechnology", "metalMine"]
+
+
 def test_step_is_marked_done_only_when_the_job_reaches_the_target(make_real_account, tmp_path):
     ref = StepRef("planet-1", "b1")
     account, _ = make_real_account(LAB, RICH, RESEARCH, PLANET)
