@@ -1,0 +1,12 @@
+main_planet:
+  name: "Helium"
+  coords: "[2:191:12]"
+
+expeditions_planet:
+  name: "Carbon"
+  coords: "[6:191:8]"
+
+# en el futuro podrías añadir categorías
+lifeforms_planet:
+  name: "Neon"
+  coords: "[6:191:7]"

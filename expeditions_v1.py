@@ -100,7 +100,7 @@ async def send_expeditions(page, available):
     await page.wait_for_load_state("domcontentloaded")
 
     fleet = {
-        'cargueras': ('//*[@id="civil"]/li[2]/input', 400),
+        'cargueras': ('//*[@id="civil"]/li[2]/input', 600),
         'pathfinder': ('//*[@id="military"]/li[10]/input', 1),
         'sonda': ('//*[@id="civil"]/li[5]/input', 1),
         'reaper': ('//*[@id="military"]/li[9]/input', 1)
