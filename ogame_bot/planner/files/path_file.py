@@ -12,7 +12,8 @@ def parse_path(text: str) -> Path:
     to `QueueKind`, each `after` ref resolved against the scope with `parse_ref`). DataFileError
     on invalid TOML, a missing field or a bad value, an unknown top-level table or key
     (including a `[[standing]]` section, which is PLANNED) or an unknown key in a
-    `[[step]]`; the PathError of a malformed ref or duplicate id is wrapped, so callers see one error type for "bad file".
+    `[[step]]`; the PathError of a malformed ref or duplicate id is wrapped,
+    so callers see one error type for "bad file".
     """
     raise NotImplementedError
 
