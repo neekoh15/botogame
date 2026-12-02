@@ -2,7 +2,8 @@
 
 All functions take the injected `GameClient`; `planet_id` None = the selected (origin) planet.
 Game refusals (slots full, bash limit, invalid target) surface as `GameActionError` with the
-game's message, except in `send_fleet`, which turns a refused target into a not-ok result. Pure
+game's message, except in `send_fleet`, which turns a refused *pre-check* (`check_target`) into a
+not-ok result; a refusal of the dispatch POST itself propagates (policy in `_calls`). Pure
 parameter building lives here too: `FleetOrder` is already validated, this module only maps it
 to the form fields in `endpoints`.
 """
@@ -10,6 +11,7 @@ to the form fields in `endpoints`.
 from collections.abc import Mapping
 from typing import Any
 
+from ogame_bot.game._calls import post_endpoint, to_result
 from ogame_bot.game.contracts import (
     ActionResult,
     Catalog,
@@ -24,6 +26,7 @@ from ogame_bot.game.contracts import (
 )
 from ogame_bot.game.endpoints import (
     CHECK_TARGET,
+    FIELD_COLONY_SHIP,
     FIELD_CRYSTAL,
     FIELD_DEUTERIUM,
     FIELD_FLEET_ID,
@@ -38,6 +41,7 @@ from ogame_bot.game.endpoints import (
     FIELD_PRIO_DEUTERIUM,
     FIELD_PRIO_FOOD,
     FIELD_PRIO_METAL,
+    FIELD_RECYCLER,
     FIELD_RETREAT_AFTER_DEFENDER_RETREAT,
     FIELD_SPEED,
     FIELD_SYSTEM,
@@ -51,19 +55,16 @@ from ogame_bot.game.endpoints import (
     PRIO_METAL,
     RECALL_FLEET,
     SEND_FLEET,
-    Endpoint,
     ship_field,
 )
 from ogame_bot.game.models import HOLDING_MISSIONS
 
 NO_UNION = 0
 NO_HOLDING_TIME = 0
-FIELD_COLONY_SHIP = "cs"
-FIELD_RECYCLER = "recycler"
-COLONY_SHIP_ID = 208
-RECYCLER_ID = 209
-# The three above are local: `endpoints` lacks them. checkTarget gets cs/recycler = 1 when the
-# fleet holds a colony ship / recycler, like the game's own `fetchTargetPlayerData`.
+COLONY_SHIP_KEYS = ("colonyShip",)
+RECYCLER_KEYS = ("recycler",)
+# Catalog keys of the ships that set checkTarget's `cs` / `recycler` flags, like the game's own
+# `fetchTargetPlayerData`. Adding another recycler-type ship is a one-line change here.
 
 
 def _ship_fields(ships: Mapping[TechId, int]) -> dict[str, int]:
@@ -98,21 +99,14 @@ def _parse_missions(orders: Any) -> tuple[Mission, ...]:
     return tuple(Mission(n) for n in numbers if n in known)
 
 
-async def _post(
-    client: GameClient, endpoint: Endpoint, form: Mapping[str, int], planet_id: int | None
-) -> dict[str, Any]:
-    return await client.post_action(
-        endpoint.page,
-        endpoint.component,
-        endpoint.action or "",
-        form,
-        query=endpoint.query(),
-        planet_id=planet_id,
-    )
+def _holds_any(catalog: Catalog, ships: Mapping[TechId, int], keys: tuple[str, ...]) -> bool:
+    ids = {catalog.resolve(key).id for key in keys}
+    return any(catalog.resolve(ref).id in ids for ref in ships)
 
 
 async def check_target(
     client: GameClient,
+    catalog: Catalog,
     target: Coords,
     ships: Mapping[TechId, int],
     *,
@@ -125,11 +119,11 @@ async def check_target(
     `TargetCheck`. An invalid target raises `GameActionError`.
     """
     form = {**_target_fields(target), FIELD_UNION: NO_UNION, **_ship_fields(ships)}
-    if COLONY_SHIP_ID in ships:
+    if _holds_any(catalog, ships, COLONY_SHIP_KEYS):
         form[FIELD_COLONY_SHIP] = FLAG_ON
-    if RECYCLER_ID in ships:
+    if _holds_any(catalog, ships, RECYCLER_KEYS):
         form[FIELD_RECYCLER] = FLAG_ON
-    raw = await _post(client, CHECK_TARGET, form, planet_id)
+    raw = await post_endpoint(client, CHECK_TARGET, form, planet_id=planet_id)
     return TargetCheck(
         inhabited=bool(raw.get("targetInhabited")),
         player_name=raw.get("targetPlayerName") or None,
@@ -187,7 +181,7 @@ async def send_fleet(
     """
     _require_ships(catalog, order.ships)
     try:
-        check = await check_target(client, order.target, order.ships, planet_id=planet_id)
+        check = await check_target(client, catalog, order.target, order.ships, planet_id=planet_id)
     except GameActionError as err:
         return ActionResult(ok=False, message=err.message, raw=err.raw)
     if order.mission not in check.missions:
@@ -196,8 +190,8 @@ async def send_fleet(
             message=f"mission {order.mission.name} is not available for this target",
             raw=check.raw,
         )
-    raw = await _post(client, SEND_FLEET, _send_form(order), planet_id)
-    return ActionResult(ok=True, raw=raw)
+    raw = await post_endpoint(client, SEND_FLEET, _send_form(order), planet_id=planet_id)
+    return to_result(raw)
 
 
 async def recall_fleet(
@@ -205,5 +199,5 @@ async def recall_fleet(
 ) -> ActionResult:
     """Recall a fleet in flight (`endpoints.RECALL_FLEET`); `fleet_id` comes from
     `state.get_fleet_events` (`FleetEvent.fleet_id`)."""
-    raw = await _post(client, RECALL_FLEET, {FIELD_FLEET_ID: fleet_id}, planet_id)
-    return ActionResult(ok=True, raw=raw)
+    raw = await post_endpoint(client, RECALL_FLEET, {FIELD_FLEET_ID: fleet_id}, planet_id=planet_id)
+    return to_result(raw)
