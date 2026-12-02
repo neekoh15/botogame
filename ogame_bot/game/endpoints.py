@@ -96,6 +96,9 @@ FIELD_CRYSTAL = "crystal"
 FIELD_DEUTERIUM = "deuterium"
 FIELD_FOOD = "food"
 SHIP_FIELD_PREFIX = "am"
+FIELD_COLONY_SHIP = "cs"
+FIELD_RECYCLER = "recycler"
+"""checkTarget flags (0/1): the fleet holds a colony ship / a recycler."""
 
 # Default loading priorities the game's own form sends (1 = loaded first).
 PRIO_METAL = 2

@@ -28,10 +28,15 @@ class FakeCatalog:
     def __init__(self) -> None:
         cargo = Tech(SMALL_CARGO, "transporterSmall", "Small Cargo", TechCategory.SHIP, "shipyard")
         mine = Tech(METAL_MINE, "metalMine", "Metal Mine", TechCategory.BUILDING, "supplies")
-        self._techs = {SMALL_CARGO: cargo, METAL_MINE: mine}
+        colony = Tech(208, "colonyShip", "Colony Ship", TechCategory.SHIP, "shipyard")
+        recycler = Tech(209, "recycler", "Recycler", TechCategory.SHIP, "shipyard")
+        self._techs = {t.id: t for t in (cargo, mine, colony, recycler)}
+        self._by_key = {t.key: t for t in self._techs.values()}
 
     def resolve(self, ref: str | int) -> Tech:
         try:
+            if isinstance(ref, str) and not ref.isdecimal():
+                return self._by_key[ref]
             return self._techs[int(ref)]
         except KeyError:
             raise UnknownTechError(str(ref)) from None
@@ -67,7 +72,7 @@ def _order(**kw: Any) -> FleetOrder:
 
 def test_check_target_posts_form_and_parses_missions() -> None:
     client = _client({"3": True, "1": False, "6": True, "99": True})
-    check = asyncio.run(check_target(client, TARGET, {SMALL_CARGO: 3}, planet_id=7))
+    check = asyncio.run(check_target(client, FakeCatalog(), TARGET, {SMALL_CARGO: 3}, planet_id=7))
 
     call = client.calls_to(POST_ACTION, "fleetdispatch", "checkTarget")[0]
     expected = {"galaxy": 2, "system": 77, "position": 11, "type": 1, "union": 0, "am202": 3}
@@ -79,13 +84,13 @@ def test_check_target_posts_form_and_parses_missions() -> None:
 
 def test_check_target_reads_list_orders_by_index() -> None:
     client = _client([False, True, False, True])
-    check = asyncio.run(check_target(client, TARGET, {SMALL_CARGO: 1}))
+    check = asyncio.run(check_target(client, FakeCatalog(), TARGET, {SMALL_CARGO: 1}))
     assert check.missions == (Mission.ATTACK, Mission.TRANSPORT)
 
 
 def test_check_target_flags_colony_ship_and_recycler() -> None:
     client = _client({})
-    asyncio.run(check_target(client, TARGET, {208: 1, 209: 2}))
+    asyncio.run(check_target(client, FakeCatalog(), TARGET, {208: 1, 209: 2}))
     data = client.calls_to(POST_ACTION, "fleetdispatch", "checkTarget")[0].data
     assert (data["cs"], data["recycler"]) == (1, 1)
 
