@@ -1,0 +1,195 @@
+# Homeworld [2:77:11] building path (strict order). Cargo ships and pathfinders come from the
+# standing shipyard orders (active from Astrophysics 1), not from path steps.
+
+[path]
+scope = "planet-33681958"
+version = 1
+
+[[step]]
+id = "b001"
+item = "crystalMine"
+queue = "building"
+target = 9
+phase = "P1 astro"
+note = "crystal is the bottleneck"
+
+[[step]]
+id = "b002"
+item = "solarPlant"
+queue = "building"
+target = 12
+phase = "P1 astro"
+note = "energy back above 0"
+
+[[step]]
+id = "b003"
+item = "metalMine"
+queue = "building"
+target = 11
+phase = "P1 astro"
+
+[[step]]
+id = "b004"
+item = "crystalMine"
+queue = "building"
+target = 10
+phase = "P1 astro"
+
+[[step]]
+id = "b005"
+item = "solarPlant"
+queue = "building"
+target = 13
+phase = "P1 astro"
+
+[[step]]
+id = "b006"
+item = "deuteriumSynthesizer"
+queue = "building"
+target = 7
+phase = "P2 cargo"
+note = "deuterium for combustion 6 and fuel"
+
+[[step]]
+id = "b007"
+item = "shipyard"
+queue = "building"
+target = 4
+phase = "P2 cargo"
+note = "Large Cargo"
+
+[[step]]
+id = "b008"
+item = "metalMine"
+queue = "building"
+target = 12
+phase = "P2 cargo"
+
+[[step]]
+id = "b009"
+item = "solarPlant"
+queue = "building"
+target = 14
+phase = "P2 cargo"
+
+[[step]]
+id = "b010"
+item = "crystalMine"
+queue = "building"
+target = 11
+phase = "P2 cargo"
+
+[[step]]
+id = "b011"
+item = "deuteriumSynthesizer"
+queue = "building"
+target = 8
+phase = "P2 cargo"
+
+[[step]]
+id = "b012"
+item = "researchLaboratory"
+queue = "building"
+target = 4
+phase = "P3 pathfinder"
+
+[[step]]
+id = "b013"
+item = "researchLaboratory"
+queue = "building"
+target = 5
+phase = "P3 pathfinder"
+
+[[step]]
+id = "b014"
+item = "researchLaboratory"
+queue = "building"
+target = 6
+phase = "P3 pathfinder"
+note = "shielding"
+
+[[step]]
+id = "b015"
+item = "solarPlant"
+queue = "building"
+target = 15
+phase = "P3 pathfinder"
+
+[[step]]
+id = "b016"
+item = "metalMine"
+queue = "building"
+target = 13
+phase = "P3 pathfinder"
+
+[[step]]
+id = "b017"
+item = "crystalMine"
+queue = "building"
+target = 12
+phase = "P3 pathfinder"
+
+[[step]]
+id = "b018"
+item = "researchLaboratory"
+queue = "building"
+target = 7
+phase = "P3 pathfinder"
+note = "hyperspace tech"
+
+[[step]]
+id = "b019"
+item = "shipyard"
+queue = "building"
+target = 5
+phase = "P3 pathfinder"
+note = "Pathfinder"
+
+[[step]]
+id = "b020"
+item = "solarPlant"
+queue = "building"
+target = 16
+phase = "P4 scale"
+
+[[step]]
+id = "b021"
+item = "deuteriumSynthesizer"
+queue = "building"
+target = 9
+phase = "P4 scale"
+
+[[step]]
+id = "b022"
+item = "metalStorage"
+queue = "building"
+target = 3
+phase = "P4 scale"
+
+[[step]]
+id = "b023"
+item = "crystalStorage"
+queue = "building"
+target = 3
+phase = "P4 scale"
+
+[[step]]
+id = "b024"
+item = "metalMine"
+queue = "building"
+target = 14
+phase = "P4 scale"
+
+[[step]]
+id = "b025"
+item = "solarPlant"
+queue = "building"
+target = 17
+phase = "P4 scale"
+
+[[step]]
+id = "b026"
+item = "crystalMine"
+queue = "building"
+target = 13
+phase = "P4 scale"

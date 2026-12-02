@@ -1,0 +1,175 @@
+# Account research path (strict order). Goal: Astrophysics 16; v1 covers up to Astro 9 / Computer 4.
+
+[path]
+scope = "research"
+version = 1
+
+[[step]]
+id = "r001"
+item = "espionageTechnology"
+queue = "research"
+target = 4
+phase = "P1 astro"
+note = "Astrophysics prerequisite"
+
+[[step]]
+id = "r002"
+item = "impulseDriveTechnology"
+queue = "research"
+target = 3
+phase = "P1 astro"
+note = "Astrophysics prerequisite"
+
+[[step]]
+id = "r003"
+item = "astrophysicsTechnology"
+queue = "research"
+target = 1
+phase = "P1 astro"
+note = "first expeditions: 3 expedition slots (Discoverer +2)"
+
+[[step]]
+id = "r004"
+item = "computerTechnology"
+queue = "research"
+target = 2
+phase = "P1 astro"
+note = "fleet slots 3 = expedition slots"
+
+[[step]]
+id = "r005"
+item = "combustionDriveTechnology"
+queue = "research"
+target = 6
+phase = "P2 cargo"
+note = "unlocks Large Cargo (with shipyard 4)"
+
+[[step]]
+id = "r006"
+item = "astrophysicsTechnology"
+queue = "research"
+target = 2
+phase = "P2 cargo"
+
+[[step]]
+id = "r007"
+item = "astrophysicsTechnology"
+queue = "research"
+target = 3
+phase = "P2 cargo"
+
+[[step]]
+id = "r008"
+item = "energyTechnology"
+queue = "research"
+target = 5
+phase = "P3 pathfinder"
+note = "for shielding and hyperspace tech"
+
+[[step]]
+id = "r009"
+item = "shieldingTechnology"
+queue = "research"
+target = 5
+phase = "P3 pathfinder"
+note = "needs lab 6"
+
+[[step]]
+id = "r010"
+item = "hyperspaceTechnology"
+queue = "research"
+target = 3
+phase = "P3 pathfinder"
+note = "needs lab 7"
+
+[[step]]
+id = "r011"
+item = "hyperspaceDriveTechnology"
+queue = "research"
+target = 2
+phase = "P3 pathfinder"
+note = "unlocks Pathfinder (with shipyard 5)"
+
+[[step]]
+id = "r012"
+item = "astrophysicsTechnology"
+queue = "research"
+target = 4
+phase = "P4 scale"
+note = "4 expedition slots"
+
+[[step]]
+id = "r013"
+item = "computerTechnology"
+queue = "research"
+target = 3
+phase = "P4 scale"
+note = "fleet slots 4 = expedition slots"
+
+[[step]]
+id = "r014"
+item = "hyperspaceTechnology"
+queue = "research"
+target = 4
+phase = "P4 scale"
+note = "+cargo per level"
+
+[[step]]
+id = "r015"
+item = "hyperspaceTechnology"
+queue = "research"
+target = 5
+phase = "P4 scale"
+note = "+cargo per level"
+
+[[step]]
+id = "r016"
+item = "astrophysicsTechnology"
+queue = "research"
+target = 5
+phase = "P4 scale"
+
+[[step]]
+id = "r017"
+item = "astrophysicsTechnology"
+queue = "research"
+target = 6
+phase = "P4 scale"
+
+[[step]]
+id = "r018"
+item = "hyperspaceTechnology"
+queue = "research"
+target = 6
+phase = "P4 scale"
+note = "+cargo per level"
+
+[[step]]
+id = "r019"
+item = "astrophysicsTechnology"
+queue = "research"
+target = 7
+phase = "P4 scale"
+
+[[step]]
+id = "r020"
+item = "astrophysicsTechnology"
+queue = "research"
+target = 8
+phase = "P4 scale"
+
+[[step]]
+id = "r021"
+item = "astrophysicsTechnology"
+queue = "research"
+target = 9
+phase = "P4 scale"
+note = "5 expedition slots"
+
+[[step]]
+id = "r022"
+item = "computerTechnology"
+queue = "research"
+target = 4
+phase = "P4 scale"
+note = "fleet slots 5 = expedition slots"
