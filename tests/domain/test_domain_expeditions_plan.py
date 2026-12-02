@@ -135,3 +135,8 @@ def test_single_slot_is_decided_by_effective_capacity() -> None:
 
 def test_single_slot_without_cargo_or_explorer_sends_nothing() -> None:
     assert _plans(_status({"reaper": 3, "espionageProbe": 2}, exp=(0, 1))) == []
+
+
+def test_scarce_cargo_still_fills_as_many_slots_as_there_are_cargos() -> None:
+    plans = _plans(_status({"transporterLarge": 2}, exp=(0, 3)))
+    assert plans == [{"transporterLarge": 1}, {"transporterLarge": 1}]

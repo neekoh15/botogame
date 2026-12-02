@@ -9,7 +9,14 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Protocol
 
-from ogame_bot.game.contracts import ActionResult, Catalog, Coords, FleetStatus, TechId
+from ogame_bot.game.contracts import (
+    ActionResult,
+    Catalog,
+    Coords,
+    FleetStatus,
+    GameActionError,
+    TechId,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -119,7 +126,9 @@ def _one_expedition(
     carries = has_explorer
     for ship in shared:
         spare = docked.get(ship, 0) - ships.get(ship, 0)
-        share = spare // slots_left if slots_left > 1 else spare
+        floor = 0 if ship == explorer else 1  # a cargo is never held back: it fills a slot
+        share = max(floor, spare // slots_left) if slots_left > 1 else spare
+        share = min(share, spare)
         if share > 0:
             ships[ship] = ships.get(ship, 0) + share
             carries = carries or ship != explorer
@@ -174,11 +183,18 @@ class ExpeditionDispatcher:
         )
 
     async def advance(self) -> tuple[SentExpedition, ...]:
-        """Plan from the current status and send each plan in order; stops at the first refusal."""
+        """Plan from the current status and send each plan in order.
+
+        Stops this tick at the first refusal or game error; returns what was already sent.
+        """
         status = await self._port.fleet_status()
         sent: list[SentExpedition] = []
         for plan in plan_expeditions(status, self._policy, self._catalog):
-            result = await self._port.send_expedition(plan.ships, self._target, self._policy)
+            try:
+                result = await self._port.send_expedition(plan.ships, self._target, self._policy)
+            except GameActionError as err:
+                logger.warning("expedition failed: %s; ships %s", err.message, dict(plan.ships))
+                break
             if not result.ok:
                 logger.warning("expedition refused: %s; ships %s", result.message, dict(plan.ships))
                 break
