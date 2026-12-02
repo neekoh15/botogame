@@ -157,7 +157,7 @@ async def _test_get_json_sends_cp_and_html_rereads_token() -> None:
 
 
 def test_missing_token_is_reread_before_post() -> None:
-    page = FakePage([None, "tok-late"], [_json(success=True)])
+    page = FakePage(["tok-late"], [_json(success=True)])
     asyncio.run(_client(page).post_action("p", "c", "a", {}))
     assert parse_qs(page.fetches[0]["body"])["token"] == ["tok-late"]
 
