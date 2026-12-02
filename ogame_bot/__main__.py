@@ -4,13 +4,30 @@ import argparse
 import asyncio
 import logging
 import sys
+from pathlib import Path
 
+from ogame_bot.bot_loop import BotLoop, queue_ends
 from ogame_bot.config import ConfigError, Settings, load_settings
+from ogame_bot.domain.expeditions import ExpeditionDispatcher, ExpeditionPolicy
+from ogame_bot.domain.factory import AccountWiring, load_account
+from ogame_bot.domain.income import NullIncome
+from ogame_bot.domain.live_fleet import LiveFleetPort
+from ogame_bot.domain.live_port import LiveGamePort
+from ogame_bot.domain.path_runner import AccountRunner
+from ogame_bot.domain.progress_store import JsonProgressRecorder, progress_file_for
+from ogame_bot.domain.standing import CargoStandingOrder
+from ogame_bot.game.catalog import load_catalog
+from ogame_bot.game.client import PageGameClient
 from ogame_bot.gameforge import AccountNotFoundError, NotAuthenticatedError, WrongUniverseError
+from ogame_bot.planner.contracts import UniverseParams
+from ogame_bot.planner.files.formulas_file import DEFAULT_FORMULAS_PATH, load_rules
 from ogame_bot.session import SessionManager
-from ogame_bot.supervisor import supervise
 
 log = logging.getLogger("ogame_bot")
+
+PATHS_DIR = Path(__file__).resolve().parents[1] / "paths"
+MANIFEST_FILE_NAME = "account.toml"
+LOG_FORMAT = "%(asctime)s %(levelname)s %(message)s"
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -20,20 +37,51 @@ def _build_parser() -> argparse.ArgumentParser:
     )
 
 
+def _build_bot(settings: Settings, session: SessionManager) -> BotLoop:
+    """Wire the real objects: client, account (restored from progress), runner, expeditions."""
+    client = PageGameClient(lambda: session.page, session.lock, settings.universe.base_url)
+    catalog = load_catalog()
+    rules = load_rules(DEFAULT_FORMULAS_PATH, UniverseParams())
+    wiring = AccountWiring(
+        rules, catalog, lambda planet_id: LiveGamePort(client, catalog, planet_id), NullIncome()
+    )
+    manifest_file = PATHS_DIR / settings.universe.label / MANIFEST_FILE_NAME
+    account = load_account(manifest_file, wiring)
+    recorder = JsonProgressRecorder(progress_file_for(manifest_file))
+    recorder.restore_into(account)
+    home_id = account.research_planet_id
+    fleet = LiveFleetPort(client, catalog, home_id)
+    runner = AccountRunner(account, recorder, standing=[CargoStandingOrder(fleet)])
+    dispatcher = ExpeditionDispatcher(
+        fleet, ExpeditionPolicy(), account.planet(home_id).coords, catalog
+    )
+    return BotLoop(runner, dispatcher, session, lambda: queue_ends(account))
+
+
 async def _run(settings: Settings) -> None:
     session = SessionManager(settings)
     try:
         await session.start()
-        await supervise(session, settings.check_interval)
+        await session.ensure_session()
+        await _build_bot(settings, session).run()
     finally:
         await session.close()
 
 
+def _configure_logging(log_file: Path) -> None:
+    log_file.parent.mkdir(parents=True, exist_ok=True)
+    logging.basicConfig(
+        level=logging.INFO,
+        format=LOG_FORMAT,
+        handlers=[logging.StreamHandler(), logging.FileHandler(log_file, encoding="utf-8")],
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     _build_parser().parse_args(argv)
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     try:
         settings = load_settings()
+        _configure_logging(settings.log_file)
         asyncio.run(_run(settings))
     except KeyboardInterrupt:
         log.info("Detenido por el usuario")
