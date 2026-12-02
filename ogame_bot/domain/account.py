@@ -1,5 +1,7 @@
 """The account: player class, shared research, the research path and the planets."""
 
+from typing import Any
+
 from ogame_bot.domain.items import Research
 from ogame_bot.domain.planet import Planet
 from ogame_bot.domain.ports import ItemContext
@@ -12,6 +14,7 @@ from ogame_bot.planner.contracts import (
     PlayerClass,
     QueueKind,
     Snapshot,
+    StepRef,
 )
 
 
@@ -19,7 +22,8 @@ class Account:
     """Root of the domain. Research is shared by all planets: it has its own path and is
     executed from `research_planet_id` (its port pays and runs the job).
 
-    Levels change only in `refresh()`.
+    Levels change only in `refresh()`. This class is the single owner of the in-memory path
+    progress; `AccountRunner` is the only executor of jobs.
     """
 
     def __init__(
@@ -43,7 +47,8 @@ class Account:
         raise NotImplementedError
 
     def research_context(self) -> ItemContext:
-        """Context for research items: account levels, port of the research planet."""
+        """Context for research items: port of the research planet; levels are
+        `levels_of(AccountState, research planet's PlanetState)`."""
         raise NotImplementedError
 
     async def refresh(self) -> None:
@@ -58,14 +63,31 @@ class Account:
         """The research path plus each planet's path."""
         raise NotImplementedError
 
+    def progress(self) -> PathSetProgress:
+        """Research progress and every planet's progress merged into one."""
+        raise NotImplementedError
+
+    def world_view(self) -> Any:
+        """The `WorldView` (planner.dispatch: levels, stock and busy queues per planet,
+        `research_busy`, `research_planet_id`, `head_order`) of the last `refresh()`.
+
+        TODO: annotate as `WorldView` once planner.dispatch is on develop (feat/planner-skeleton).
+        """
+        raise NotImplementedError
+
     def research_busy(self) -> bool:
-        """True if a research job is running (needs the queue reader; see `GamePort.queues`)."""
+        """True if the research queue runs a job: reads the research planet's cached queues
+        (`Planet.busy`); synchronous."""
         raise NotImplementedError
 
     def planet(self, planet_id: int) -> Planet:
         """The planet with that id; KeyError if unknown."""
         raise NotImplementedError
 
-    async def advance(self, now: float) -> None:
-        """One tick: refresh, then run the next jobs of the paths (see `AccountRunner`)."""
+    def mark_done(self, ref: StepRef) -> None:
+        """Record in memory that the step `ref` is finished (research or planet progress)."""
+        raise NotImplementedError
+
+    def add_units(self, ref: StepRef, n: int) -> None:
+        """Add `n` built units to the in-memory count of the shipyard step `ref`."""
         raise NotImplementedError

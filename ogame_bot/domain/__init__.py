@@ -17,7 +17,7 @@ from ogame_bot.domain.items import (
 )
 from ogame_bot.domain.live_port import LiveGamePort
 from ogame_bot.domain.manifest import AccountManifest, PlanetEntry, load_manifest, parse_manifest
-from ogame_bot.domain.path_runner import AccountRunner, ProgressRecorder
+from ogame_bot.domain.path_runner import AccountRunner, ProgressRecorder, TickStrategy
 from ogame_bot.domain.planet import Planet
 from ogame_bot.domain.ports import GamePort, ItemContext, LevelsProvider
 
@@ -38,6 +38,7 @@ __all__ = [
     "ProgressRecorder",
     "Research",
     "ShipType",
+    "TickStrategy",
     "UnitItem",
     "build_account",
     "load_manifest",

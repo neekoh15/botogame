@@ -7,6 +7,7 @@ from ogame_bot.domain.manifest import AccountManifest
 from ogame_bot.domain.ports import GamePort
 from ogame_bot.game.contracts import Catalog
 from ogame_bot.planner.contracts import GameRules, PathSet
+from ogame_bot.planner.protocols import IncomeSource
 
 
 def build_account(
@@ -15,8 +16,9 @@ def build_account(
     catalog: Catalog,
     port_for: Callable[[int], GamePort],
     paths: PathSet,
+    income: IncomeSource,
 ) -> Account:
-    """Create the account, its planets (each with `port_for(planet_id)`) and one item object
+    """Create the account, its planets (each with `port_for(planet_id)` and `income`) and one item object
     per catalog tech of the matching category, and attach `paths` to the account and planets.
     Items start at level/amount 0; call `Account.refresh()` to read the real ones."""
     raise NotImplementedError

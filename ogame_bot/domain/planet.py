@@ -12,7 +12,9 @@ from ogame_bot.planner.contracts import (
     PathSetProgress,
     PlanetParams,
     PlanetState,
+    QueueKind,
 )
+from ogame_bot.planner.protocols import IncomeSource
 
 if TYPE_CHECKING:
     from ogame_bot.domain.account import Account
@@ -21,8 +23,9 @@ if TYPE_CHECKING:
 class Planet:
     """One planet. Owns its building+shipyard path and the progress through it.
 
-    Levels and stock change only in `refresh()`. Research is not here: it belongs to the
-    `Account` and runs from the account's research planet.
+    Levels, stock and the cached queues change only in `refresh()`. Research is not here: it
+    belongs to the `Account` and runs from the account's research planet. `account` is needed
+    for the research levels and player class that `state()` and `production()` read.
     """
 
     def __init__(
@@ -32,12 +35,14 @@ class Planet:
         params: PlanetParams,
         account: "Account",
         port: GamePort,
+        income: IncomeSource,
     ) -> None:
         self.id = planet_id
         self.coords = coords
         self.params = params
         self.account = account
         self.port = port
+        self.income = income
         self.buildings: dict[ItemKey, Building] = {}
         self.ships: dict[ItemKey, ShipType] = {}
         self.defenses: dict[ItemKey, DefenseType] = {}
@@ -46,7 +51,12 @@ class Planet:
         self.progress = PathSetProgress()
 
     async def refresh(self) -> None:
-        """Re-read stock, building levels, ship and defense counts through the port."""
+        """Re-read stock, building levels, ship and defense counts and the queues (cached for
+        `busy`) through the port."""
+        raise NotImplementedError
+
+    def busy(self, queue: QueueKind) -> bool:
+        """True if `queue` runs a job on this planet, per the queues cached by `refresh()`."""
         raise NotImplementedError
 
     def state(self) -> PlanetState:
@@ -54,7 +64,7 @@ class Planet:
         raise NotImplementedError
 
     def production(self) -> Amounts:
-        """Income per second at the current levels (planner formulas)."""
+        """Income per second at the current levels, from the injected `income` source."""
         raise NotImplementedError
 
     def item(self, key: ItemKey) -> Item:

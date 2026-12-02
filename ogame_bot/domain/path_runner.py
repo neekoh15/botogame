@@ -1,5 +1,6 @@
 """Turns the planner's decisions into game actions, one tick at a time."""
 
+from collections.abc import Sequence
 from typing import Protocol
 
 from ogame_bot.domain.account import Account
@@ -18,17 +19,39 @@ class ProgressRecorder(Protocol):
         ...
 
 
-class AccountRunner:
-    """Runs an `Account`'s paths: view -> `next_jobs` -> item.upgrade()/build(n).
+class TickStrategy(Protocol):
+    """A standing order that runs BEFORE path dispatch each tick and has top priority.
 
-    Stops at the first not-ok action and never retries it; the next tick decides again from
-    fresh state. Unit batches that were queued are recorded through `recorder`.
+    Examples: non-stop cargo production (as many as affordable whenever the shipyard is idle),
+    keeping N pathfinders for the expedition slots.
     """
 
-    def __init__(self, account: Account, recorder: ProgressRecorder) -> None:
+    async def run(self, account: Account, now: float) -> tuple[Job, ...]:
+        """Act on `account` (already refreshed) and return the jobs the game accepted."""
+        ...
+
+
+class AccountRunner:
+    """The only executor of an `Account`'s paths.
+
+    A tick: run each `standing` strategy in order, then refresh and recompute the view, then
+    `next_jobs` and item.upgrade()/build(n). A not-ok result or `GameActionError` stops only that
+    job's queue ((planet, QueueKind), or the research queue) for this tick, with no retry; other
+    queues continue. Accepted jobs update memory via `account.mark_done` / `account.add_units`,
+    then go to `recorder`.
+    """
+
+    def __init__(
+        self,
+        account: Account,
+        recorder: ProgressRecorder,
+        *,
+        standing: Sequence[TickStrategy] = (),
+    ) -> None:
         self.account = account
         self.recorder = recorder
+        self.standing = tuple(standing)
 
     async def advance(self, now: float) -> tuple[Job, ...]:
-        """Execute the startable jobs at `now`; return the jobs the game accepted."""
+        """Run one tick at `now`; return the jobs the game accepted (standing ones first)."""
         raise NotImplementedError
