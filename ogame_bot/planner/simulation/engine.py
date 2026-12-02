@@ -32,7 +32,7 @@ class Simulator:
         of min(remaining, affordable now) units, at least 1. When a batch completes its
         size is added to `units_built`; the step is done only when the total reaches the
         target, otherwise the next batch is dispatched again. `progress.done` and the
-        levels advance as jobs finish. Steps that can never start (deadlock, never affordable) end in
-        `Timeline.unscheduled`. `Timeline.taken_at` is `snapshot.taken_at`.
+        levels advance as jobs finish. Steps that can never start (deadlock, never affordable)
+        end in `Timeline.unscheduled`. `Timeline.taken_at` is `snapshot.taken_at`.
         """
         raise NotImplementedError
