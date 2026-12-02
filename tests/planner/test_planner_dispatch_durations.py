@@ -75,6 +75,11 @@ def test_shipyard_batch_floors_per_unit_then_multiplies():
     assert duration_seconds(_rules(), "ship", 3, _ctx(shipyard=6)) == 1233.0
 
 
+def test_shipyard_speed_is_inside_the_floor():
+    # 3600*2000/(2500*7) = 411.43; /2 = 205.7 -> 205 per unit (floor-then-divide would give 205.5)
+    assert duration_seconds(_rules(economy_speed=2.0), "ship", 2, _ctx(shipyard=6)) == 410.0
+
+
 def test_shipyard_speed_and_nanite():
     # 3600*2000/(2500*3*2) = 480 per unit; economy speed 2 -> 240; x2 units
     rules = _rules(economy_speed=2.0)

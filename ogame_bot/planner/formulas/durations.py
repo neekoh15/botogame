@@ -39,7 +39,8 @@ def duration_seconds(
     Research:  `3600 * (M+C) / (research_time_divisor * (1 + lab)) / research_speed`, no floor,
       times `1 - explorer_research_bonus` for the Discoverer class.
     Shipyard:  per unit `floor(3600 * (M+C) / (shipyard_duration_divisor * (1 + shipyard) *
-      2**nanite)) / economy_speed` (floor, then divide), times `level_or_amount` for the batch.
+      2**nanite) / economy_speed)` (the speed is inside the floor), times `level_or_amount`
+      for the batch.
     Never below `MIN_DURATION_SECONDS`. UnknownItemError for an item not in the rules.
     """
     spec = rules.spec(item)
@@ -92,4 +93,4 @@ def _shipyard_seconds(
     nanite = context.levels.get(consts.nanite_key, 0)
     divisor = consts.shipyard_duration_divisor * (1 + shipyard) * 2**nanite
     per_unit = _SECONDS_PER_HOUR * _total(units_cost(spec, 1)) / divisor
-    return math.floor(per_unit) / rules.universe.economy_speed * amount
+    return math.floor(per_unit / rules.universe.economy_speed) * amount

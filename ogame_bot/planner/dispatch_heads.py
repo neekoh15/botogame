@@ -43,6 +43,8 @@ def find_heads(paths: PathSet, progress: PathSetProgress, view: WorldView) -> li
 
 def _research_heads(path: Path, progress: PathSetProgress, view: WorldView) -> Iterator[Head]:
     planet_id = view.research_planet_id
+    if planet_id not in view.planets:
+        return
     head = _first_unfinished(path, QueueKind.RESEARCH, planet_id, progress, view)
     if head is not None:
         yield head

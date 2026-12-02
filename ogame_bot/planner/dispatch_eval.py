@@ -96,12 +96,15 @@ def _queue_busy(view: WorldView, head: Head) -> bool:
 
 def _conflicts(rules: GameRules, view: WorldView, head: Head) -> bool:
     """Lab upgrade while research runs; shipyard or nanite upgrade while the shipyard works."""
-    if head.step.queue is not QueueKind.BUILDING:
-        return False
     consts = rules.constants
     item = head.step.item
+    planet = view.planets[head.planet_id]
+    if head.step.queue is QueueKind.SHIPYARD:
+        return planet.building_item in (consts.shipyard_key, consts.nanite_key)
+    if head.step.queue is not QueueKind.BUILDING:
+        return False
     lab_vs_research = (
         item == consts.lab_key and head.planet_id == view.research_planet_id and view.research_busy
     )
-    shipyard_busy = QueueKind.SHIPYARD in view.planets[head.planet_id].busy
+    shipyard_busy = QueueKind.SHIPYARD in planet.busy
     return lab_vs_research or (item in (consts.shipyard_key, consts.nanite_key) and shipyard_busy)

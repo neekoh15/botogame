@@ -5,7 +5,7 @@ from dataclasses import replace
 from ogame_bot.planner.dispatch_eval import evaluate
 from ogame_bot.planner.dispatch_heads import find_heads
 from ogame_bot.planner.dispatch_types import BlockedHead, PlanetView, WorldView
-from ogame_bot.planner.paths import PathSet, PathSetProgress
+from ogame_bot.planner.paths import PathSet, PathSetProgress, StepRef
 from ogame_bot.planner.specs import GameRules
 from ogame_bot.planner.states import QueueKind
 from ogame_bot.planner.timeline import Job
@@ -55,7 +55,8 @@ def view_after_start(view: WorldView, job: Job, queue: QueueKind) -> WorldView:
     queue is busy. Pass the result of the last started job to `blocked_heads`."""
     planet = view.planets[job.planet_id]
     busy = planet.busy if queue is QueueKind.RESEARCH else planet.busy | {queue}
-    paid = replace(planet, stock=planet.stock - job.cost, busy=busy)
+    building_item = job.item if queue is QueueKind.BUILDING else planet.building_item
+    paid = replace(planet, stock=planet.stock - job.cost, busy=busy, building_item=building_item)
     return replace(
         view,
         planets={**view.planets, job.planet_id: paid},
@@ -64,7 +65,11 @@ def view_after_start(view: WorldView, job: Job, queue: QueueKind) -> WorldView:
 
 
 def blocked_heads(
-    rules: GameRules, paths: PathSet, progress: PathSetProgress, view: WorldView
+    rules: GameRules,
+    paths: PathSet,
+    progress: PathSetProgress,
+    view: WorldView,
+    started: frozenset[StepRef] = frozenset(),
 ) -> tuple[BlockedHead, ...]:
     """The unfinished queue heads that `next_jobs` did not start, with their `WaitReason`.
 
@@ -73,6 +78,9 @@ def blocked_heads(
     (busy), DEPENDENCY (`after` not done), REQUIREMENTS, CONFLICT, RESOURCES. The simulator
     uses it for the wait reasons of later jobs, for the soonest time a RESOURCES head becomes
     affordable (`seconds_to_afford` on its `cost`), and to classify `Timeline.unscheduled`.
+    `started` holds the refs of the jobs `next_jobs` started: those heads are running, not
+    blocked, so they are left out (progress does not yet mark them done).
     """
-    results = (evaluate(rules, progress, view, h) for h in find_heads(paths, progress, view))
+    heads = (h for h in find_heads(paths, progress, view) if h.ref not in started)
+    results = (evaluate(rules, progress, view, h) for h in heads)
     return tuple(r for r in results if isinstance(r, BlockedHead))

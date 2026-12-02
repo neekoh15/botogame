@@ -216,10 +216,9 @@ def test_blocked_heads_report_reason_priority():
 def test_dependency_outranks_requirements():
     after = [StepRef("research", "r1")]
     paths = _paths([_step("r1", "tech2", R)], p1=[_step("b1", "gated", B, after=after)])
-    (blocked,) = blocked_heads(
-        _rules(), _paths(p1=paths.planets[1].steps), PathSetProgress(), _view({1: _planet(1000)})
-    )
-    assert blocked.wait is WaitReason.DEPENDENCY
+    view = _view({1: _planet(1000)}, research_busy=True)
+    blocked = blocked_heads(_rules(), paths, PathSetProgress(), view)
+    assert {h.ref.step_id: h.wait for h in blocked}["b1"] is WaitReason.DEPENDENCY
 
 
 def test_conflict_outranks_resources():
@@ -241,3 +240,40 @@ def test_unknown_item_is_blocked_without_a_price_and_never_started():
     assert _run(paths, view) == ()
     (blocked,) = blocked_heads(_rules(), paths, PathSetProgress(), view)
     assert blocked.cost is None
+
+
+def test_blocked_heads_leaves_out_the_steps_next_jobs_started():
+    paths = _paths([_step("r1", "tech2", R)], p1=[_step("b1", "mine", B), _step("s1", "ship", S)])
+    view = _view({1: _planet(200, 0)})
+    jobs = _run(paths, view)
+    assert [j.item for j in jobs] == ["tech2", "mine"]
+    left = view
+    for job in jobs:
+        left = view_after_start(left, job, B if job.item == "mine" else R)
+    started = frozenset(j.ref for j in jobs)
+    assert {h.ref.step_id for h in blocked_heads(_rules(), paths, PathSetProgress(), left)} == {
+        "r1",
+        "b1",
+        "s1",
+    }
+    after = blocked_heads(_rules(), paths, PathSetProgress(), left, started)
+    assert [h.ref.step_id for h in after] == ["s1"]
+
+
+@pytest.mark.parametrize("item", [YARD, NANITE])
+def test_shipyard_job_does_not_start_beside_a_shipyard_upgrade_of_the_same_tick(item):
+    paths = _paths(p1=[_step("b1", item, B), _step("s1", "ship", S)])
+    assert [j.item for j in _run(paths, _view({1: _planet(1000, 1000)}))] == [item]
+
+
+def test_shipyard_job_blocked_by_running_shipyard_upgrade_is_a_conflict():
+    paths = _paths(p1=[_step("s1", "ship", S)])
+    view = _view({1: PlanetView({}, Amounts(1000, 1000), frozenset({B}), YARD)})
+    (blocked,) = blocked_heads(_rules(), paths, PathSetProgress(), view)
+    assert blocked.wait is WaitReason.CONFLICT
+
+
+def test_no_research_head_when_research_planet_is_missing_from_the_view():
+    paths = _paths([_step("r1", "tech2", R)], p1=[_step("b1", "other", B)])
+    view = _view({1: _planet(1000)}, research_planet_id=9)
+    assert [j.item for j in _run(paths, view)] == ["other"]

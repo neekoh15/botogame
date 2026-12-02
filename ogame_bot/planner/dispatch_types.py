@@ -12,11 +12,14 @@ from ogame_bot.planner.timeline import WaitReason
 @dataclass(frozen=True)
 class PlanetView:
     """What dispatch needs of one planet: its building and unit levels (not account research),
-    its stock now, and which of its queues (BUILDING, SHIPYARD) are busy."""
+    its stock now, which of its queues (BUILDING, SHIPYARD) are busy, and `building_item`, the
+    item the BUILDING queue is running or just started (None when idle or unknown). Dispatch
+    reads it to refuse a shipyard job while a shipyard or nanite upgrade runs on the planet."""
 
     levels: Mapping[ItemKey, int] = field(default_factory=dict)
     stock: Amounts = field(default_factory=Amounts)
     busy: frozenset[QueueKind] = frozenset()
+    building_item: ItemKey | None = None
 
 
 @dataclass(frozen=True)
