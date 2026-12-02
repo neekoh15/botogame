@@ -1,0 +1,11 @@
+# Account manifest for s279-en (Discoverer, single planet). Owner: the account planner.
+player_class = "discoverer"
+research_planet_id = 33681958
+research_path_file = "research.toml"
+head_order = ["research", "building", "shipyard"]
+
+[[planet]]
+id = 33681958
+coords = "2:77:11"
+max_temperature = 17
+path_file = "planet-33681958.toml"
