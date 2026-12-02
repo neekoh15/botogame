@@ -2,8 +2,8 @@
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any
 from pathlib import Path as FsPath
+from typing import Any
 
 from ogame_bot.domain.account import Account
 from ogame_bot.domain.items import Building, DefenseType, Item, Research, ShipType
@@ -99,4 +99,3 @@ def _check_items(path: Path, wiring: AccountWiring) -> None:
             wiring.catalog.resolve(step.item)
         except UnknownTechError as exc:
             raise PathError(f"path {path.scope}: step {step.id}: {exc}") from exc
-
