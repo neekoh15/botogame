@@ -7,6 +7,7 @@ import pytest
 from ogame_bot.bot_loop import BotLoop, next_sleep
 from ogame_bot.domain.path_runner import TickResult
 from ogame_bot.game.errors import TokenError
+from ogame_bot.gameforge import NotAuthenticatedError
 
 
 @pytest.mark.parametrize(
@@ -53,19 +54,22 @@ class FakeExpeditions:
 
 
 class FakeSession:
-    def __init__(self, calls: Recorder) -> None:
+    def __init__(self, calls: Recorder, error: Exception | None = None) -> None:
         self._calls = calls
+        self._error = error
 
     async def ensure_session(self) -> None:
         self._calls.calls.append("ensure")
+        if self._error is not None:
+            raise self._error
 
 
-def make_loop(outcomes, ends=(), sleep=None):
+def make_loop(outcomes, ends=(), sleep=None, ensure_error=None):
     calls = Recorder()
     loop = BotLoop(
         FakeRunner(calls, list(outcomes)),
         FakeExpeditions(calls),
-        FakeSession(calls),
+        FakeSession(calls, ensure_error),
         lambda: list(ends),
         clock=lambda: 1000.0,
         sleep=sleep or _no_sleep,
@@ -122,3 +126,14 @@ def test_cancellation_ends_run_cleanly():
 
     assert calls.count("runner") == 2
     assert slept == [60.0, 60.0]
+
+
+def test_auth_failure_during_recovery_stops_the_loop():
+    loop, calls = make_loop(
+        [TokenError("x")], sleep=_no_sleep, ensure_error=NotAuthenticatedError("expired")
+    )
+
+    with pytest.raises(NotAuthenticatedError):
+        asyncio.run(loop.run())
+
+    assert calls == ["runner", "ensure"]
