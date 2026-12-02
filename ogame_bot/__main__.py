@@ -6,7 +6,7 @@ import logging
 import sys
 
 from ogame_bot.config import ConfigError, Settings, load_settings
-from ogame_bot.gameforge import AccountNotFoundError, NotAuthenticatedError
+from ogame_bot.gameforge import AccountNotFoundError, NotAuthenticatedError, WrongUniverseError
 from ogame_bot.session import SessionManager
 from ogame_bot.supervisor import supervise
 
@@ -37,7 +37,12 @@ def main(argv: list[str] | None = None) -> int:
         asyncio.run(_run(settings))
     except KeyboardInterrupt:
         log.info("Detenido por el usuario")
-    except (ConfigError, NotAuthenticatedError, AccountNotFoundError) as error:
+    except (
+        ConfigError,
+        NotAuthenticatedError,
+        AccountNotFoundError,
+        WrongUniverseError,
+    ) as error:
         log.error("%s", error)
         return 1
     return 0

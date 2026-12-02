@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import re
 from typing import Any
 
 from playwright.async_api import (
@@ -16,19 +17,19 @@ from playwright.async_api import (
 
 from ogame_bot import gameforge
 from ogame_bot.config import Settings
-from ogame_bot.gameforge import AccountNotFoundError, NotAuthenticatedError
+from ogame_bot.gameforge import NotAuthenticatedError, WrongUniverseError
 
 log = logging.getLogger(__name__)
 
 BROWSER_CHANNEL = "chrome"
 GAME_READY_TIMEOUT_MS = 60_000
-LOBBY_JOIN_TIMEOUT_MS = 30_000
+LOBBY_BUTTON_TIMEOUT_MS = 30_000
 API_TIMEOUT_MS = 20_000
 REJECTED_TOKEN_STATUSES = (401, 403)
 
 
-class LoginLinkError(RuntimeError):
-    """The Gameforge API flow could not produce a game URL."""
+class GameforgeApiError(RuntimeError):
+    """A Gameforge API call failed with an unexpected HTTP status (possibly transient)."""
 
 
 class SessionManager:
@@ -119,23 +120,13 @@ class SessionManager:
 
     async def _login(self) -> None:
         token = await self._read_token()
-        try:
-            await self._enter_via_api(token)
-        except AccountNotFoundError:
-            raise
-        except (LoginLinkError, PlaywrightError) as error:
-            log.warning("Flujo por API fallo (%s); usando el lobby", type(error).__name__)
-            await self._enter_via_lobby()
+        await self._check_account(token)
+        await self._enter_via_lobby()
         log.info("Dentro del universo %s", self._settings.universe.label)
 
-    async def _api_get_json(
-        self, url: str, token: str, params: dict[str, str] | None = None
-    ) -> Any:
+    async def _api_get_json(self, url: str, token: str) -> Any:
         response = await self._context_or_raise().request.get(
-            url,
-            headers=gameforge.bearer_headers(token),
-            params=params,
-            timeout=API_TIMEOUT_MS,
+            url, headers=gameforge.bearer_headers(token), timeout=API_TIMEOUT_MS
         )
         if response.status in REJECTED_TOKEN_STATUSES:
             raise NotAuthenticatedError(
@@ -143,32 +134,25 @@ class SessionManager:
                 "Ejecuta: uv run python -m scripts.init_profile"
             )
         if not response.ok:
-            raise LoginLinkError(f"HTTP {response.status} en {gameforge.strip_query(url)}")
+            raise GameforgeApiError(f"HTTP {response.status} en {gameforge.strip_query(url)}")
         return await response.json()
 
-    async def _enter_via_api(self, token: str) -> None:
-        universe = self._settings.universe
+    async def _check_account(self, token: str) -> None:
+        """Validate the token and that the user has an account in the configured universe."""
         accounts = await self._api_get_json(gameforge.ACCOUNTS_URL, token)
-        account = gameforge.select_account(accounts, universe)
-        link = await self._api_get_json(
-            gameforge.LOGIN_LINK_URL, token, gameforge.login_link_params(account["id"], universe)
-        )
-        game_url = link.get("url") if isinstance(link, dict) else None
-        if not game_url:
-            raise LoginLinkError("La respuesta de loginLink no trae url")
-        await self.page.goto(game_url)
-        await self._wait_in_game(self.page)
+        gameforge.select_account(accounts, self._settings.universe)
 
     async def _enter_via_lobby(self) -> None:
         context = self._context_or_raise()
         lobby_page = await context.new_page()
         try:
             await lobby_page.goto(gameforge.lobby_url(self._settings.lobby_lang))
-            await lobby_page.wait_for_selector(
-                gameforge.LOBBY_JOIN_SELECTOR, timeout=LOBBY_JOIN_TIMEOUT_MS
+            button = lobby_page.get_by_role(
+                "button", name=re.compile(gameforge.LAST_PLAYED_BUTTON_PATTERN)
             )
+            await button.wait_for(timeout=LOBBY_BUTTON_TIMEOUT_MS)
             async with context.expect_page() as new_page:
-                await lobby_page.click(gameforge.LOBBY_JOIN_SELECTOR)
+                await button.click()
             game_page = await new_page.value
             await self._wait_in_game(game_page)
         except BaseException:
@@ -195,7 +179,8 @@ class SessionManager:
     async def _wait_in_game(self, page: Page) -> None:
         await page.wait_for_selector(gameforge.PLAYER_NAME_SELECTOR, timeout=GAME_READY_TIMEOUT_MS)
         if not gameforge.is_in_game_url(page.url, self._settings.universe):
-            raise LoginLinkError(
-                f"Se entro a {gameforge.strip_query(page.url)} "
-                f"en vez del universo {self._settings.universe.label}"
+            raise WrongUniverseError(
+                f"El lobby abrio {gameforge.strip_query(page.url)} en vez de "
+                f"{self._settings.universe.label}. Entra a {self._settings.universe.label} "
+                'una vez a mano para que quede como "Last played" y reintenta.'
             )

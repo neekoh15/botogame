@@ -11,10 +11,9 @@ LOBBY_ORIGIN = "https://lobby.ogame.gameforge.com"
 TOKEN_COOKIE_NAME = "gf-token-production"
 TOKEN_COOKIE_DOMAIN = "gameforge.com"
 ACCOUNTS_URL = f"{LOBBY_ORIGIN}/api/users/me/accounts"
-LOGIN_LINK_URL = f"{LOBBY_ORIGIN}/api/users/me/loginLink"
-LOGIN_LINK_CLICKED_BUTTON = "account_list"
 PLAYER_NAME_SELECTOR = "#playerName"
-LOBBY_JOIN_SELECTOR = "#joinGame button"
+# The lobby hub (English UI) shows a "Last played <universe> ..." button that opens the game.
+LAST_PLAYED_BUTTON_PATTERN = r"^Last played"
 
 
 class NotAuthenticatedError(RuntimeError):
@@ -25,21 +24,16 @@ class AccountNotFoundError(RuntimeError):
     """No account of the user exists in the configured universe."""
 
 
+class WrongUniverseError(RuntimeError):
+    """The lobby opened a universe other than the configured one."""
+
+
 def lobby_url(lobby_lang: str) -> str:
     return f"{LOBBY_ORIGIN}/{lobby_lang}/hub"
 
 
 def bearer_headers(token: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {token}"}
-
-
-def login_link_params(account_id: int | str, universe: Universe) -> dict[str, str]:
-    return {
-        "id": str(account_id),
-        "server[language]": universe.language,
-        "server[number]": str(universe.number),
-        "clickedButton": LOGIN_LINK_CLICKED_BUTTON,
-    }
 
 
 def extract_token(cookies: Sequence[Mapping[str, Any]], now: float | None = None) -> str | None:
