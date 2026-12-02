@@ -1,5 +1,6 @@
 """A planet: its params, its items, its stock and its own building/shipyard path."""
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from ogame_bot.domain.items import Building, DefenseType, Item, ShipType
@@ -20,6 +21,15 @@ if TYPE_CHECKING:
     from ogame_bot.domain.account import Account
 
 
+@dataclass(frozen=True)
+class PlanetSpot:
+    """Where a planet is and its fixed traits: id, coordinates and params."""
+
+    id: int
+    coords: Coords
+    params: PlanetParams
+
+
 class Planet:
     """One planet. Owns its building+shipyard path and the progress through it.
 
@@ -30,16 +40,14 @@ class Planet:
 
     def __init__(
         self,
-        planet_id: int,
-        coords: Coords,
-        params: PlanetParams,
+        spot: PlanetSpot,
         account: "Account",
         port: GamePort,
         income: IncomeSource,
     ) -> None:
-        self.id = planet_id
-        self.coords = coords
-        self.params = params
+        self.id = spot.id
+        self.coords = spot.coords
+        self.params = spot.params
         self.account = account
         self.port = port
         self.income = income

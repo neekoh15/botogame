@@ -1,10 +1,11 @@
 """Turns the planner's decisions into game actions, one tick at a time."""
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 from typing import Protocol
 
 from ogame_bot.domain.account import Account
-from ogame_bot.planner.contracts import Job, StepRef
+from ogame_bot.planner.contracts import ItemKey, Job, StepRef
 
 
 class ProgressRecorder(Protocol):
@@ -19,6 +20,26 @@ class ProgressRecorder(Protocol):
         ...
 
 
+@dataclass(frozen=True)
+class ExecutedOrder:
+    """A standing order the game accepted: `amount` of `item` queued on `planet_id`.
+
+    It belongs to no path step, so it never touches path progress.
+    """
+
+    planet_id: int
+    item: ItemKey
+    amount: int
+
+
+@dataclass(frozen=True)
+class TickResult:
+    """What one tick did: the standing orders, then the path jobs, both as accepted."""
+
+    standing: tuple[ExecutedOrder, ...]
+    jobs: tuple[Job, ...]
+
+
 class TickStrategy(Protocol):
     """A standing order that runs BEFORE path dispatch each tick and has top priority.
 
@@ -26,19 +47,19 @@ class TickStrategy(Protocol):
     keeping N pathfinders for the expedition slots.
     """
 
-    async def run(self, account: Account, now: float) -> tuple[Job, ...]:
-        """Act on `account` (already refreshed) and return the jobs the game accepted."""
+    async def run(self, account: Account, now: float) -> tuple[ExecutedOrder, ...]:
+        """Act on `account` (already refreshed) and return the orders the game accepted."""
         ...
 
 
 class AccountRunner:
     """The only executor of an `Account`'s paths.
 
-    A tick: run each `standing` strategy in order, then refresh and recompute the view, then
-    `next_jobs` and item.upgrade()/build(n). A not-ok result or `GameActionError` stops only that
+    A tick: refresh -> standing strategies -> refresh the touched planets -> world_view ->
+    `next_jobs` -> execute with item.upgrade()/build(n). A not-ok result or `GameActionError` stops only that
     job's queue ((planet, QueueKind), or the research queue) for this tick, with no retry; other
-    queues continue. Accepted jobs update memory via `account.mark_done` / `account.add_units`,
-    then go to `recorder`.
+    queues continue. Accepted path jobs update memory via `account.mark_done` /
+    `account.add_units`, then go to `recorder`; standing orders never touch progress.
     """
 
     def __init__(
@@ -52,6 +73,6 @@ class AccountRunner:
         self.recorder = recorder
         self.standing = tuple(standing)
 
-    async def advance(self, now: float) -> tuple[Job, ...]:
-        """Run one tick at `now`; return the jobs the game accepted (standing ones first)."""
+    async def advance(self, now: float) -> TickResult:
+        """Run one tick at `now`; return the standing orders and path jobs the game accepted."""
         raise NotImplementedError
