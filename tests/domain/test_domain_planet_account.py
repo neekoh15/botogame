@@ -9,6 +9,8 @@ from ogame_bot.domain.planet import Planet, PlanetSpot
 from ogame_bot.game.contracts import Coords, Resources
 from ogame_bot.planner.contracts import (
     Amounts,
+    Path,
+    PathStep,
     PlanetParams,
     PlayerClass,
     QueuedJob,
@@ -150,3 +152,38 @@ def test_progress_is_recorded_on_the_owning_path(account):
     assert colony_progress.units_built[ship_ref] == 7
     assert colony_progress.done == {ship_ref}
     assert account.planet(LAB_ID).progress.done == frozenset()
+
+
+def test_world_view_carries_the_item_the_building_queue_runs(account):
+    colony = account.planet(COLONY_ID)
+    colony.port.queued = (QueuedJob(QueueKind.BUILDING, COLONY_ID, "shipyard", 3, 5.0),)
+    asyncio.run(colony.refresh())
+    view = account.world_view()
+    assert view.planets[COLONY_ID].building_item == "shipyard"
+    assert view.planets[LAB_ID].building_item is None
+
+
+def test_progress_merges_the_world_with_the_recorded_steps(account):
+    account.research_path = Path(
+        "research",
+        1,
+        (
+            PathStep("r1", "energyTechnology", QueueKind.RESEARCH, 3),
+            PathStep("r2", "laserTechnology", QueueKind.RESEARCH, 1),
+        ),
+    )
+    account.planet(COLONY_ID).path = Path(
+        f"planet-{COLONY_ID}",
+        1,
+        (
+            PathStep("b1", "metalMine", QueueKind.BUILDING, 5),
+            PathStep("s1", "fighterLight", QueueKind.SHIPYARD, 10),
+        ),
+    )
+    account.mark_done(StepRef("research", "r2"))  # recorded only: the world has no laser yet
+    account.add_units(StepRef(f"planet-{COLONY_ID}", "s1"), 6)
+    progress = account.progress()
+    assert StepRef("research", "r1") in progress.done  # level 3 seen in the world
+    assert StepRef("research", "r2") in progress.done
+    assert StepRef(f"planet-{COLONY_ID}", "b1") not in progress.done  # mine is level 2 of 5
+    assert progress.units_built[StepRef(f"planet-{COLONY_ID}", "s1")] == 6

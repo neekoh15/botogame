@@ -94,6 +94,13 @@ class Planet:
         """True if `queue` runs a job on this planet, per the queues cached by `refresh()`."""
         return any(job.queue is queue for job in self._queued)
 
+    def building_item(self) -> ItemKey | None:
+        """The item the cached BUILDING queue runs; None when that queue is idle."""
+        for job in self._queued:
+            if job.queue is QueueKind.BUILDING:
+                return job.item
+        return None
+
     def state(self) -> PlanetState:
         """The planner view of this planet as of the last `refresh()`."""
         return PlanetState(

@@ -1,5 +1,6 @@
 """The account: player class, shared research, the research path and the planets."""
 
+import time
 from dataclasses import replace
 
 from ogame_bot.domain.items import Research, record_states
@@ -22,6 +23,7 @@ from ogame_bot.planner.contracts import (
 )
 from ogame_bot.planner.dispatch import PlanetView, WorldView
 from ogame_bot.planner.paths import PLANET_SCOPE_PREFIX, RESEARCH_SCOPE
+from ogame_bot.planner.progress import derive_progress
 
 _PLANET_QUEUES = (QueueKind.BUILDING, QueueKind.SHIPYARD)
 """The queues a planet owns; research is the account's."""
@@ -98,11 +100,9 @@ class Account:
         return PathSet(self.research_path, paths)
 
     def progress(self) -> PathSetProgress:
-        """Research progress and every planet's progress merged into one.
-
-        Not implemented yet: waits for `derive_progress` from the progress branch.
-        """
-        raise NotImplementedError
+        """Progress of every path: what the world shows (snapshot of the last `refresh()`, taken
+        now) merged with the in-memory research and planet progress."""
+        return derive_progress(self.path_set(), self.snapshot(time.time()), self._recorded())
 
     def world_view(self) -> WorldView:
         """The `WorldView` (levels, stock and busy queues per planet, `research_busy`,
@@ -140,6 +140,13 @@ class Account:
         built = {**progress.units_built, ref: progress.units_built.get(ref, 0) + n}
         self._set_progress(ref, replace(progress, units_built=built))
 
+    def _recorded(self) -> PathSetProgress:
+        parts = [self.research_progress, *(p.progress for p in self.planets.values())]
+        return PathSetProgress(
+            done=frozenset().union(*(p.done for p in parts)),
+            units_built={ref: n for p in parts for ref, n in p.units_built.items()},
+        )
+
     def _progress_of(self, ref: StepRef) -> PathSetProgress:
         if ref.path_id == RESEARCH_SCOPE:
             return self.research_progress
@@ -157,6 +164,7 @@ class Account:
             levels={**state.buildings, **state.units},
             stock=state.stock,
             busy=frozenset(q for q in _PLANET_QUEUES if planet.busy(q)),
+            building_item=planet.building_item(),
         )
 
     def _queued_jobs(self) -> tuple[QueuedJob, ...]:

@@ -100,6 +100,13 @@ def test_observe_reads_the_level_from_the_port(rules, techs, port):
     assert mine.level == 4
 
 
+def test_building_duration_follows_the_robotics_level(rules, techs, port):
+    plain = _make(Building, "metalMine", rules, techs, port)
+    boosted = _make(Building, "metalMine", rules, techs, port, {"roboticsFactory": 3})
+    assert plain.duration(1) == 108.0  # floor(3600 * 75 / 2500)
+    assert boosted.duration(1) == 27.0  # the same job at robotics 3: / (1 + 3)
+
+
 def test_observe_of_an_unlisted_item_raises(rules, techs, fake_port):
     mine = _make(Building, "metalMine", rules, techs, fake_port)
     with pytest.raises(LookupError):
