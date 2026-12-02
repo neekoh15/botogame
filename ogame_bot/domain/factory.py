@@ -1,0 +1,22 @@
+"""Builds a wired `Account` (planets, items, paths) from a manifest."""
+
+from collections.abc import Callable
+
+from ogame_bot.domain.account import Account
+from ogame_bot.domain.manifest import AccountManifest
+from ogame_bot.domain.ports import GamePort
+from ogame_bot.game.contracts import Catalog
+from ogame_bot.planner.contracts import GameRules, PathSet
+
+
+def build_account(
+    manifest: AccountManifest,
+    rules: GameRules,
+    catalog: Catalog,
+    port_for: Callable[[int], GamePort],
+    paths: PathSet,
+) -> Account:
+    """Create the account, its planets (each with `port_for(planet_id)`) and one item object
+    per catalog tech of the matching category, and attach `paths` to the account and planets.
+    Items start at level/amount 0; call `Account.refresh()` to read the real ones."""
+    raise NotImplementedError
