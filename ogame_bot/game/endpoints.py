@@ -115,6 +115,12 @@ def ship_field(ship_id: TechId) -> str:
     return f"{SHIP_FIELD_PREFIX}{ship_id}"
 
 
+# --- page reads (GET page=ingame&component=<name>)
+COMPONENT_OVERVIEW = "overview"
+"""Overview page: holds the building, research and shipyard production boxes."""
+COMPONENT_FLEETDISPATCH = "fleetdispatch"
+"""Fleet dispatch page: JS vars with the fleet slots and the ships on the planet."""
+
 # --- tech list pages (GET page=ingame&component=<name>)
 CATEGORY_COMPONENTS: Mapping[TechCategory, tuple[str, ...]] = {
     TechCategory.BUILDING: ("supplies", "facilities"),

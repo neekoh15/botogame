@@ -36,6 +36,7 @@ class TechStatus(StrEnum):
     AVAILABLE = "available"  # markup "on"
     INSUFFICIENT_RESOURCES = "insufficient_resources"  # markup "disabled"
     REQUIREMENTS_NOT_MET = "requirements_not_met"  # markup "off"
+    IN_PROGRESS = "in_progress"  # markup "active": under construction; level is the CURRENT one
 
 
 @dataclass(frozen=True)
@@ -125,6 +126,41 @@ class EventCounts:
     hostile: int = 0
     neutral: int = 0
     friendly: int = 0
+
+
+@dataclass(frozen=True)
+class QueueEntry:
+    """What one queue is building. `level_or_amount` is the TARGET level (building, research) or
+    the amount (shipyard). `list_id` is the cancel id; None for the shipyard. `seconds_left` is
+    the countdown of the box (the TOTAL one for the shipyard)."""
+
+    tech_id: TechId
+    level_or_amount: int
+    list_id: int | None
+    seconds_left: int
+
+
+@dataclass(frozen=True)
+class Queues:
+    """The three queues of a planet; None = idle."""
+
+    building: QueueEntry | None
+    research: QueueEntry | None
+    shipyard: QueueEntry | None
+
+
+@dataclass(frozen=True)
+class FleetStatus:
+    """Fleet and expedition slots in use and available, plus the ships docked on the planet.
+
+    `ships` holds only the types with a count above 0.
+    """
+
+    fleets_used: int
+    fleets_max: int
+    expeditions_used: int
+    expeditions_max: int
+    ships: Mapping[TechId, int]
 
 
 @dataclass(frozen=True)
