@@ -22,7 +22,6 @@ from ogame_bot.game.state import (
     get_resources,
     get_tech_details,
     get_tech_states,
-    parse_tech_list,
 )
 from tests.fakes import FakeGameClient
 
@@ -168,11 +167,3 @@ def test_fleet_events_without_eventlist_return_empty_and_warn(caplog):
     with caplog.at_level(logging.WARNING):
         assert asyncio.run(get_fleet_events(client)) == []
     assert "eventlist" in caplog.text
-
-
-def test_tech_list_skips_rows_with_unknown_status():
-    html = (
-        '<ul><li class="technology" data-technology="1" data-status="on"></li>'
-        '<li class="technology" data-technology="2" data-status="weird"></li></ul>'
-    )
-    assert list(parse_tech_list(html)) == [1]

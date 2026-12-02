@@ -6,12 +6,10 @@ technologies are resolved) and an optional `planet_id` (None = the selected plan
 
 import logging
 import re
-from collections.abc import Iterator
-from dataclasses import dataclass, field
-from html.parser import HTMLParser
 from typing import Any
 
 from ogame_bot.game import endpoints
+from ogame_bot.game._dom import Node, parse_html
 from ogame_bot.game.contracts import (
     Catalog,
     Coords,
@@ -35,74 +33,11 @@ _STATUS_BY_MARKUP = {
     "on": TechStatus.AVAILABLE,
     "disabled": TechStatus.INSUFFICIENT_RESOURCES,
     "off": TechStatus.REQUIREMENTS_NOT_MET,
+    "active": TechStatus.IN_PROGRESS,
 }
-_VOID_TAGS = frozenset({"br", "img", "input", "hr", "meta", "link", "area", "base", "col", "wbr"})
 _COORDS_RE = re.compile(r"(\d+):(\d+):(\d+)")
 _TRAILING_NUMBER_RE = re.compile(r"(\d+)$")
 _COST_RESOURCES = ("metal", "crystal", "deuterium", "energy")
-
-
-# --- minimal DOM, enough for the game's server-rendered fragments
-
-
-@dataclass
-class _Node:
-    tag: str
-    attrs: dict[str, str | None] = field(default_factory=dict)
-    children: list["_Node"] = field(default_factory=list)
-    text: str = ""
-
-    @property
-    def classes(self) -> set[str]:
-        return set((self.attrs.get("class") or "").split())
-
-    def walk(self) -> Iterator["_Node"]:
-        yield self
-        for child in self.children:
-            yield from child.walk()
-
-    def find_all(self, tag: str, css_class: str | None = None) -> list["_Node"]:
-        return [
-            n for n in self.walk() if n.tag == tag and (css_class is None or css_class in n.classes)
-        ]
-
-    def all_text(self) -> str:
-        return "".join(n.text for n in self.walk()).strip()
-
-    def int_attr(self, name: str) -> int | None:
-        try:
-            return int(self.attrs.get(name) or "")
-        except ValueError:
-            return None
-
-
-class _TreeBuilder(HTMLParser):
-    def __init__(self) -> None:
-        super().__init__(convert_charrefs=True)
-        self.root = _Node("root")
-        self._stack = [self.root]
-
-    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        node = _Node(tag, dict(attrs))
-        self._stack[-1].children.append(node)
-        if tag not in _VOID_TAGS:
-            self._stack.append(node)
-
-    def handle_endtag(self, tag: str) -> None:
-        for i in range(len(self._stack) - 1, 0, -1):
-            if self._stack[i].tag == tag:
-                del self._stack[i:]
-                return
-
-    def handle_data(self, data: str) -> None:
-        self._stack[-1].text += data
-
-
-def _parse_html(html: str) -> _Node:
-    builder = _TreeBuilder()
-    builder.feed(html)
-    builder.close()
-    return builder.root
 
 
 # --- pure parsers
@@ -129,18 +64,22 @@ def parse_resources(data: dict[str, Any]) -> Resources:
 def parse_tech_list(html: str) -> dict[int, tuple[int, TechStatus]]:
     """`{tech id: (level or amount, status)}` for every `li.technology` of a list page.
 
-    Entries with an unknown status or without a numeric id are skipped.
+    Entries without a numeric id are skipped; an unknown `data-status` raises `GameError`, so a
+    new game status is never silently dropped. An `active` entry keeps its CURRENT level.
     """
     parsed: dict[int, tuple[int, TechStatus]] = {}
-    for li in _parse_html(html).find_all("li", "technology"):
+    for li in parse_html(html).find_all("li", "technology"):
         tech_id = li.int_attr("data-technology")
-        status = _STATUS_BY_MARKUP.get(li.attrs.get("data-status") or "")
-        if tech_id is not None and status is not None:
-            parsed[tech_id] = (_list_value(li), status)
+        if tech_id is None:
+            continue
+        markup = li.attrs.get("data-status") or ""
+        if markup not in _STATUS_BY_MARKUP:
+            raise GameError(f"unknown data-status {markup!r} on technology {tech_id}")
+        parsed[tech_id] = (_list_value(li), _STATUS_BY_MARKUP[markup])
     return parsed
 
 
-def _list_value(li: _Node) -> int:
+def _list_value(li: Node) -> int:
     for node in li.walk():
         if node.tag == "span" and node.classes & {"level", "amount"}:
             return node.int_attr("data-value") or 0
@@ -149,7 +88,7 @@ def _list_value(li: _Node) -> int:
 
 def parse_tech_details(html: str) -> tuple[Cost, int]:
     """Cost per unit and `max_buildable` from the technologydetails HTML."""
-    root = _parse_html(html)
+    root = parse_html(html)
     amounts = dict.fromkeys(_COST_RESOURCES, 0)
     for costs in root.find_all("div", "costs"):
         for li in costs.find_all("li", "resource"):
@@ -159,7 +98,7 @@ def parse_tech_details(html: str) -> tuple[Cost, int]:
     return Cost(**amounts), _max_buildable(root)
 
 
-def _max_buildable(root: _Node) -> int:
+def _max_buildable(root: Node) -> int:
     for node in root.find_all("input"):
         if node.attrs.get("id") == "build_amount":
             return 0 if "disabled" in node.attrs else node.int_attr("max") or 0
@@ -174,11 +113,11 @@ def parse_fleet_events(html: str) -> list[FleetEvent]:
     `.coordsOrigin` / `.destCoords`; a `hostile` class anywhere in the row marks a hostile fleet.
     Rows whose id, mission number or arrival time cannot be read are skipped.
     """
-    events = [_parse_event_row(row) for row in _parse_html(html).find_all("tr", "eventFleet")]
+    events = [_parse_event_row(row) for row in parse_html(html).find_all("tr", "eventFleet")]
     return [event for event in events if event is not None]
 
 
-def _parse_event_row(row: _Node) -> FleetEvent | None:
+def _parse_event_row(row: Node) -> FleetEvent | None:
     id_match = _TRAILING_NUMBER_RE.search(row.attrs.get("id") or "")
     arrival = row.int_attr("data-arrival-time")
     mission_number = row.int_attr("data-mission-type")
@@ -202,7 +141,7 @@ def _mission_or_none(number: int) -> Mission | None:
         return None
 
 
-def _coords_in(row: _Node, css_class: str) -> Coords | None:
+def _coords_in(row: Node, css_class: str) -> Coords | None:
     for cell in row.walk():
         match = _COORDS_RE.search(cell.all_text()) if css_class in cell.classes else None
         if match:
@@ -239,7 +178,8 @@ async def get_tech_states(
     Fetches each page in `endpoints.CATEGORY_COMPONENTS[category]` with `get_html` and parses
     `li.technology[data-technology][data-status]` with its `.level` / `.amount` `data-value`.
     Status mapping: on -> AVAILABLE, disabled -> INSUFFICIENT_RESOURCES, off ->
-    REQUIREMENTS_NOT_MET. Techs the page lists but the catalog lacks are skipped; only techs of
+    REQUIREMENTS_NOT_MET, active -> IN_PROGRESS (current level). Techs the page lists but the
+    catalog lacks are skipped; only techs of
     `category` are returned.
     """
     listed: dict[int, tuple[int, TechStatus]] = {}
