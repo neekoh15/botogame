@@ -1,12 +1,118 @@
 """GameClient backed by the logged-in Playwright page: requests are in-page `fetch` calls."""
 
 import asyncio
+import json
+import logging
+import re
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Any
+from urllib.parse import urlencode
 
 from playwright.async_api import Page
 
 from ogame_bot.game.contracts import QueryParams
+from ogame_bot.game.endpoints import (
+    NEW_TOKEN_FIELD,
+    PAGE_INGAME,
+    PLANET_SELECTOR_PARAM,
+    TOKEN_FIELD,
+)
+from ogame_bot.game.errors import GameActionError, GameError, TokenError
+from ogame_bot.gameforge import strip_query
+
+_log = logging.getLogger(__name__)
+
+GAME_PATH = "/game/index.php"
+PLANET_ID_FORM_FIELD = "planetId"
+SEND_PLANET_ID_IN_FORM = False
+"""Switch: also send `planetId` in POST forms. The first live run confirms if `cp` is enough."""
+_TOKEN_ERROR_RE = re.compile(r"token|session", re.IGNORECASE)
+_READ_TOKEN_JS = "() => (typeof window.token === 'string' ? window.token : null)"
+_FETCH_JS = """async ({url, body}) => {
+  const init = {credentials: 'same-origin', headers: {'X-Requested-With': 'XMLHttpRequest'}};
+  if (body !== null) {
+    init.method = 'POST';
+    init.body = body;
+    init.headers['Content-Type'] = 'application/x-www-form-urlencoded; charset=UTF-8';
+  }
+  const r = await fetch(url, init);
+  return {status: r.status, url: r.url, text: await r.text()};
+}"""
+
+
+@dataclass(frozen=True)
+class RawResponse:
+    """What the in-page fetch hands back: HTTP status, final URL (after redirects) and body."""
+
+    status: int
+    url: str
+    text: str
+
+
+def build_url(base_url: str, query: QueryParams, planet_id: int | None) -> str:
+    """`<base_url>/game/index.php?<query>`, with `cp=<planet_id>` when a planet is given."""
+    pairs = dict(query)
+    if planet_id is not None:
+        pairs[PLANET_SELECTOR_PARAM] = planet_id
+    return f"{base_url.rstrip('/')}{GAME_PATH}?{urlencode(pairs)}"
+
+
+def encode_form(form: QueryParams, token: str, planet_id: int | None) -> str:
+    """Form-encode `form` plus the token (and `planetId` when the switch is on)."""
+    fields = dict(form)
+    if SEND_PLANET_ID_IN_FORM and planet_id is not None:
+        fields[PLANET_ID_FORM_FIELD] = planet_id
+    fields[TOKEN_FIELD] = token
+    return urlencode(fields)
+
+
+def parse_json_object(text: str) -> dict[str, Any] | None:
+    """Decode a JSON object body; None when it is not JSON (e.g. a login page)."""
+    try:
+        data = json.loads(text)
+    except ValueError:
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def error_message(data: dict[str, Any]) -> str | None:
+    """`errors[0].message` when the response carries a non-empty `errors` list."""
+    errors = data.get("errors")
+    if not isinstance(errors, list) or not errors:
+        return None
+    first = errors[0]
+    message = first.get("message") if isinstance(first, dict) else first
+    return str(message) if message else "unknown game error"
+
+
+def is_success(data: dict[str, Any]) -> bool:
+    """Success is `success is True` or `status == "success"`.
+
+    Plain reads (resources, events, details) carry neither marker: they count as success unless
+    they report `success: false`, another `status` or errors.
+    """
+    if error_message(data) is not None or data.get("success") is False:
+        return False
+    if data.get("success") is True:
+        return True
+    return data.get("status", "success") == "success"
+
+
+def is_token_invalid(data: dict[str, Any]) -> bool:
+    """True when the game rejected the token (an error message that mentions it)."""
+    message = error_message(data)
+    return message is not None and _TOKEN_ERROR_RE.search(message) is not None
+
+
+def extract_new_token(data: dict[str, Any]) -> str | None:
+    """The `newAjaxToken` of a response, when present."""
+    token = data.get(NEW_TOKEN_FIELD)
+    return token if isinstance(token, str) and token else None
+
+
+def _query(page_name: str, component: str, action: str, extra: QueryParams | None) -> QueryParams:
+    return {"page": page_name, "component": component, "action": action, **(extra or {})}
 
 
 class PageGameClient:
@@ -32,6 +138,8 @@ class PageGameClient:
         self._page_provider = page_provider
         self._lock = lock
         self._base_url = base_url
+        self._token: str | None = None
+        self._token_read = False
 
     async def get_json(
         self,
@@ -43,7 +151,9 @@ class PageGameClient:
         planet_id: int | None = None,
     ) -> dict[str, Any]:
         """See `GameClient.get_json`."""
-        raise NotImplementedError
+        url = build_url(self._base_url, _query(page_name, component, action, params), planet_id)
+        async with self._lock:
+            return await self._json_request(url, None, planet_id)
 
     async def get_html(
         self,
@@ -53,7 +163,14 @@ class PageGameClient:
         planet_id: int | None = None,
     ) -> str:
         """See `GameClient.get_html`."""
-        raise NotImplementedError
+        query = {"page": PAGE_INGAME, "component": component, **(params or {})}
+        url = build_url(self._base_url, query, planet_id)
+        async with self._lock:
+            response = await self._fetch(url, None)
+            await self._reread_token()  # navigation: the page rendered a fresh token
+        if not 200 <= response.status < 300:
+            raise GameError(f"GET {strip_query(url)} answered HTTP {response.status}")
+        return response.text
 
     async def post_action(
         self,
@@ -66,4 +183,47 @@ class PageGameClient:
         planet_id: int | None = None,
     ) -> dict[str, Any]:
         """See `GameClient.post_action`."""
-        raise NotImplementedError
+        url = build_url(self._base_url, _query(page_name, component, action, query), planet_id)
+        async with self._lock:
+            return await self._json_request(url, form, planet_id)
+
+    async def _json_request(
+        self, url: str, form: QueryParams | None, planet_id: int | None
+    ) -> dict[str, Any]:
+        """One request plus at most one retry after re-reading the token."""
+        if not self._token_read:
+            await self._reread_token()
+        for attempt in (1, 2):
+            body = None if form is None else self._encode(form, planet_id)
+            data = parse_json_object((await self._fetch(url, body)).text)
+            if data is not None and not is_token_invalid(data):
+                return self._adopt(data)
+            if attempt == 1:
+                _log.warning(
+                    "Token rechazado o respuesta no JSON en %s; reintento", strip_query(url)
+                )
+                await self._reread_token()
+        raise TokenError(f"token rejected twice for {strip_query(url)}")
+
+    def _adopt(self, data: dict[str, Any]) -> dict[str, Any]:
+        """Store the rotated token, then raise `GameActionError` unless the call succeeded."""
+        new_token = extract_new_token(data)
+        if new_token is not None:
+            self._token = new_token
+        if not is_success(data):
+            raise GameActionError(error_message(data) or "game reported failure", data)
+        return data
+
+    def _encode(self, form: QueryParams, planet_id: int | None) -> str:
+        if self._token is None:
+            raise TokenError("window.token is not available on the page")
+        return encode_form(form, self._token, planet_id)
+
+    async def _reread_token(self) -> None:
+        value = await self._page_provider().evaluate(_READ_TOKEN_JS)
+        self._token = value if isinstance(value, str) and value else None
+        self._token_read = True
+
+    async def _fetch(self, url: str, body: str | None) -> RawResponse:
+        raw = await self._page_provider().evaluate(_FETCH_JS, {"url": url, "body": body})
+        return RawResponse(status=raw["status"], url=raw["url"], text=raw["text"])
