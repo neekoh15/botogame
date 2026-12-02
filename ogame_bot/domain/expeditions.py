@@ -146,8 +146,8 @@ def plan_expeditions(
 ) -> tuple[ExpeditionPlan, ...]:
     """One plan per expedition to send now, in send order (see the policy in the module docs).
 
-    Single-slot capacity (`min(expeditions_max, fleets_max) == 1`): everything that flies except the excluded
-    ships. Otherwise each expedition takes 1 explorer, the best combat ship, 1 probe and an even
+    Single-slot capacity (`min(expeditions_max, fleets_max) == 1`): everything that flies except
+    the excluded ships. Otherwise each expedition takes 1 explorer, the best combat ship, 1 probe and an even
     share of the cargo and extra explorers over the slots still to fill; the last takes the rest.
     No expedition leaves without cargo or an explorer, in either regime.
     """
