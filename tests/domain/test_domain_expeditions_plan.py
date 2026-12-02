@@ -120,3 +120,18 @@ def test_stops_when_ships_run_out_before_slots_do() -> None:
 def test_fleet_slots_cap_the_number_of_plans(fleets: tuple[int, int]) -> None:
     plans = _plans(_status({"transporterSmall": 30}, exp=(0, 5), fleets=fleets))
     assert len(plans) == min(5, fleets[1])
+
+
+def test_single_slot_is_decided_by_effective_capacity() -> None:
+    ships = {"transporterLarge": 6, "reaper": 2}
+    one = _plans(_status(ships, exp=(0, 3), fleets=(0, 1)))
+    assert one == [{"transporterLarge": 6, "reaper": 2}]
+    two = _plans(_status(ships, exp=(0, 3), fleets=(0, 2)))
+    assert two == [
+        {"transporterLarge": 3, "reaper": 1},
+        {"transporterLarge": 3, "reaper": 1},
+    ]
+
+
+def test_single_slot_without_cargo_or_explorer_sends_nothing() -> None:
+    assert _plans(_status({"reaper": 3, "espionageProbe": 2}, exp=(0, 1))) == []

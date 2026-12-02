@@ -86,7 +86,8 @@ def _single_slot_plan(
 ) -> tuple[ExpeditionPlan, ...]:
     excluded = {catalog.resolve(key).id for key in policy.single_slot_excluded}
     ships = {ship: n for ship, n in status.ships.items() if n > 0 and ship not in excluded}
-    return (ExpeditionPlan(ships),) if ships else ()
+    carriers = {catalog.resolve(key).id for key in (EXPLORER, *policy.cargo_keys)}
+    return (ExpeditionPlan(ships),) if carriers & ships.keys() else ()
 
 
 def _best_combat(
@@ -145,15 +146,15 @@ def plan_expeditions(
 ) -> tuple[ExpeditionPlan, ...]:
     """One plan per expedition to send now, in send order (see the policy in the module docs).
 
-    Single-slot universe (`expeditions_max == 1`): everything that flies except the excluded
+    Single-slot capacity (`min(expeditions_max, fleets_max) == 1`): everything that flies except the excluded
     ships. Otherwise each expedition takes 1 explorer, the best combat ship, 1 probe and an even
     share of the cargo and extra explorers over the slots still to fill; the last takes the rest.
-    No expedition leaves without cargo or an explorer.
+    No expedition leaves without cargo or an explorer, in either regime.
     """
     free = free_slots(status)
     if free <= 0:
         return ()
-    if status.expeditions_max == 1:
+    if min(status.expeditions_max, status.fleets_max) == 1:
         return _single_slot_plan(status, policy, catalog)
     return _multi_slot_plans(status, free, policy, catalog)
 
