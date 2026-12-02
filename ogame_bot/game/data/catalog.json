@@ -1,0 +1,658 @@
+[
+ {
+  "id": 1,
+  "key": "metalMine",
+  "name": "Metal Mine",
+  "name_es": "Mina de metal",
+  "aliases": [],
+  "category": "building",
+  "page": "supplies"
+ },
+ {
+  "id": 2,
+  "key": "crystalMine",
+  "name": "Crystal Mine",
+  "name_es": "Mina de cristal",
+  "aliases": [],
+  "category": "building",
+  "page": "supplies"
+ },
+ {
+  "id": 3,
+  "key": "deuteriumSynthesizer",
+  "name": "Deuterium Synthesizer",
+  "name_es": "Sintetizador de deuterio",
+  "aliases": [],
+  "category": "building",
+  "page": "supplies"
+ },
+ {
+  "id": 4,
+  "key": "solarPlant",
+  "name": "Solar Plant",
+  "name_es": "Planta de energía solar",
+  "aliases": [],
+  "category": "building",
+  "page": "supplies"
+ },
+ {
+  "id": 12,
+  "key": "fusionPlant",
+  "name": "Fusion Reactor",
+  "name_es": "Planta de fusión",
+  "aliases": [],
+  "category": "building",
+  "page": "supplies"
+ },
+ {
+  "id": 212,
+  "key": "solarSatellite",
+  "name": "Solar Satellite",
+  "name_es": "Satélite solar",
+  "aliases": [
+   "satelite"
+  ],
+  "category": "ship",
+  "page": "shipyard"
+ },
+ {
+  "id": 217,
+  "key": "resbuggy",
+  "name": "Crawler",
+  "name_es": "Taladro",
+  "aliases": [
+   "crawler"
+  ],
+  "category": "ship",
+  "page": "shipyard"
+ },
+ {
+  "id": 22,
+  "key": "metalStorage",
+  "name": "Metal Storage",
+  "name_es": "Almacén de metal",
+  "aliases": [],
+  "category": "building",
+  "page": "supplies"
+ },
+ {
+  "id": 23,
+  "key": "crystalStorage",
+  "name": "Crystal Storage",
+  "name_es": "Almacén de cristal",
+  "aliases": [],
+  "category": "building",
+  "page": "supplies"
+ },
+ {
+  "id": 24,
+  "key": "deuteriumStorage",
+  "name": "Deuterium Tank",
+  "name_es": "Contenedor de deuterio",
+  "aliases": [],
+  "category": "building",
+  "page": "supplies"
+ },
+ {
+  "id": 14,
+  "key": "roboticsFactory",
+  "name": "Robotics Factory",
+  "name_es": "Fábrica de robots",
+  "aliases": [],
+  "category": "building",
+  "page": "facilities"
+ },
+ {
+  "id": 21,
+  "key": "shipyard",
+  "name": "Shipyard",
+  "name_es": "Hangar",
+  "aliases": [],
+  "category": "building",
+  "page": "facilities"
+ },
+ {
+  "id": 31,
+  "key": "researchLaboratory",
+  "name": "Research Lab",
+  "name_es": "Laboratorio de investigación",
+  "aliases": [],
+  "category": "building",
+  "page": "facilities"
+ },
+ {
+  "id": 34,
+  "key": "allianceDepot",
+  "name": "Alliance Depot",
+  "name_es": "Depósito de la alianza",
+  "aliases": [],
+  "category": "building",
+  "page": "facilities"
+ },
+ {
+  "id": 44,
+  "key": "missileSilo",
+  "name": "Missile Silo",
+  "name_es": "Silo de misiles",
+  "aliases": [],
+  "category": "building",
+  "page": "facilities"
+ },
+ {
+  "id": 15,
+  "key": "naniteFactory",
+  "name": "Nanite Factory",
+  "name_es": "Fábrica de nanobots",
+  "aliases": [],
+  "category": "building",
+  "page": "facilities"
+ },
+ {
+  "id": 33,
+  "key": "terraformer",
+  "name": "Terraformer",
+  "name_es": "Terraformer",
+  "aliases": [],
+  "category": "building",
+  "page": "facilities"
+ },
+ {
+  "id": 36,
+  "key": "repairDock",
+  "name": "Space Dock",
+  "name_es": "Astillero espacial",
+  "aliases": [],
+  "category": "building",
+  "page": "facilities"
+ },
+ {
+  "id": 45,
+  "key": "iaScanner",
+  "name": "Interstellar Anomaly Scanner",
+  "name_es": "Escáner de anomalías interestelares",
+  "aliases": [],
+  "category": "building",
+  "page": "facilities"
+ },
+ {
+  "id": 113,
+  "key": "energyTechnology",
+  "name": "Energy Technology",
+  "name_es": "Tecnología de energía",
+  "aliases": [],
+  "category": "research",
+  "page": "research"
+ },
+ {
+  "id": 120,
+  "key": "laserTechnology",
+  "name": "Laser Technology",
+  "name_es": "Tecnología láser",
+  "aliases": [],
+  "category": "research",
+  "page": "research"
+ },
+ {
+  "id": 121,
+  "key": "ionTechnology",
+  "name": "Ion Technology",
+  "name_es": "Tecnología iónica",
+  "aliases": [],
+  "category": "research",
+  "page": "research"
+ },
+ {
+  "id": 114,
+  "key": "hyperspaceTechnology",
+  "name": "Hyperspace Technology",
+  "name_es": "Tecnología de hiperespacio",
+  "aliases": [],
+  "category": "research",
+  "page": "research"
+ },
+ {
+  "id": 122,
+  "key": "plasmaTechnology",
+  "name": "Plasma Technology",
+  "name_es": "Tecnología de plasma",
+  "aliases": [],
+  "category": "research",
+  "page": "research"
+ },
+ {
+  "id": 115,
+  "key": "combustionDriveTechnology",
+  "name": "Combustion Drive",
+  "name_es": "Motor de combustión",
+  "aliases": [],
+  "category": "research",
+  "page": "research"
+ },
+ {
+  "id": 117,
+  "key": "impulseDriveTechnology",
+  "name": "Impulse Drive",
+  "name_es": "Motor de impulso",
+  "aliases": [],
+  "category": "research",
+  "page": "research"
+ },
+ {
+  "id": 118,
+  "key": "hyperspaceDriveTechnology",
+  "name": "Hyperspace Drive",
+  "name_es": "Propulsor hiperespacial",
+  "aliases": [],
+  "category": "research",
+  "page": "research"
+ },
+ {
+  "id": 106,
+  "key": "espionageTechnology",
+  "name": "Espionage Technology",
+  "name_es": "Tecnología de espionaje",
+  "aliases": [],
+  "category": "research",
+  "page": "research"
+ },
+ {
+  "id": 108,
+  "key": "computerTechnology",
+  "name": "Computer Technology",
+  "name_es": "Tecnología de computación",
+  "aliases": [],
+  "category": "research",
+  "page": "research"
+ },
+ {
+  "id": 124,
+  "key": "astrophysicsTechnology",
+  "name": "Astrophysics",
+  "name_es": "Astrofísica",
+  "aliases": [],
+  "category": "research",
+  "page": "research"
+ },
+ {
+  "id": 123,
+  "key": "researchNetworkTechnology",
+  "name": "Intergalactic Research Network",
+  "name_es": "Red de investigación intergaláctica",
+  "aliases": [],
+  "category": "research",
+  "page": "research"
+ },
+ {
+  "id": 199,
+  "key": "gravitonTechnology",
+  "name": "Graviton Technology",
+  "name_es": "Tecnología de gravitón",
+  "aliases": [],
+  "category": "research",
+  "page": "research"
+ },
+ {
+  "id": 109,
+  "key": "weaponsTechnology",
+  "name": "Weapons Technology",
+  "name_es": "Tecnología militar",
+  "aliases": [],
+  "category": "research",
+  "page": "research"
+ },
+ {
+  "id": 110,
+  "key": "shieldingTechnology",
+  "name": "Shielding Technology",
+  "name_es": "Tecnología de defensa",
+  "aliases": [],
+  "category": "research",
+  "page": "research"
+ },
+ {
+  "id": 111,
+  "key": "armorTechnology",
+  "name": "Armour Technology",
+  "name_es": "Tecnología de blindaje",
+  "aliases": [],
+  "category": "research",
+  "page": "research"
+ },
+ {
+  "id": 204,
+  "key": "fighterLight",
+  "name": "Light Fighter",
+  "name_es": "Cazador ligero",
+  "aliases": [],
+  "category": "ship",
+  "page": "shipyard"
+ },
+ {
+  "id": 205,
+  "key": "fighterHeavy",
+  "name": "Heavy Fighter",
+  "name_es": "Cazador pesado",
+  "aliases": [],
+  "category": "ship",
+  "page": "shipyard"
+ },
+ {
+  "id": 206,
+  "key": "cruiser",
+  "name": "Cruiser",
+  "name_es": "Crucero",
+  "aliases": [],
+  "category": "ship",
+  "page": "shipyard"
+ },
+ {
+  "id": 207,
+  "key": "battleship",
+  "name": "Battleship",
+  "name_es": "Nave de batalla",
+  "aliases": [],
+  "category": "ship",
+  "page": "shipyard"
+ },
+ {
+  "id": 215,
+  "key": "interceptor",
+  "name": "Battlecruiser",
+  "name_es": "Acorazado",
+  "aliases": [],
+  "category": "ship",
+  "page": "shipyard"
+ },
+ {
+  "id": 211,
+  "key": "bomber",
+  "name": "Bomber",
+  "name_es": "Bombardero",
+  "aliases": [],
+  "category": "ship",
+  "page": "shipyard"
+ },
+ {
+  "id": 213,
+  "key": "destroyer",
+  "name": "Destroyer",
+  "name_es": "Destructor",
+  "aliases": [],
+  "category": "ship",
+  "page": "shipyard"
+ },
+ {
+  "id": 214,
+  "key": "deathstar",
+  "name": "Deathstar",
+  "name_es": "Estrella de la muerte",
+  "aliases": [
+   "rip"
+  ],
+  "category": "ship",
+  "page": "shipyard"
+ },
+ {
+  "id": 218,
+  "key": "reaper",
+  "name": "Reaper",
+  "name_es": "Segador",
+  "aliases": [],
+  "category": "ship",
+  "page": "shipyard"
+ },
+ {
+  "id": 219,
+  "key": "explorer",
+  "name": "Pathfinder",
+  "name_es": "Explorador",
+  "aliases": [],
+  "category": "ship",
+  "page": "shipyard"
+ },
+ {
+  "id": 202,
+  "key": "transporterSmall",
+  "name": "Small Cargo",
+  "name_es": "Nave pequeña de carga",
+  "aliases": [],
+  "category": "ship",
+  "page": "shipyard"
+ },
+ {
+  "id": 203,
+  "key": "transporterLarge",
+  "name": "Large Cargo",
+  "name_es": "Nave grande de carga",
+  "aliases": [],
+  "category": "ship",
+  "page": "shipyard"
+ },
+ {
+  "id": 208,
+  "key": "colonyShip",
+  "name": "Colony Ship",
+  "name_es": "Colonizador",
+  "aliases": [],
+  "category": "ship",
+  "page": "shipyard"
+ },
+ {
+  "id": 209,
+  "key": "recycler",
+  "name": "Recycler",
+  "name_es": "Reciclador",
+  "aliases": [],
+  "category": "ship",
+  "page": "shipyard"
+ },
+ {
+  "id": 210,
+  "key": "espionageProbe",
+  "name": "Espionage Probe",
+  "name_es": "Sonda de espionaje",
+  "aliases": [
+   "sonda"
+  ],
+  "category": "ship",
+  "page": "shipyard"
+ },
+ {
+  "id": 401,
+  "key": "rocketLauncher",
+  "name": "Rocket Launcher",
+  "name_es": "Lanzamisiles",
+  "aliases": [],
+  "category": "defense",
+  "page": "defenses"
+ },
+ {
+  "id": 402,
+  "key": "laserCannonLight",
+  "name": "Light Laser",
+  "name_es": "Láser pequeño",
+  "aliases": [],
+  "category": "defense",
+  "page": "defenses"
+ },
+ {
+  "id": 403,
+  "key": "laserCannonHeavy",
+  "name": "Heavy Laser",
+  "name_es": "Láser grande",
+  "aliases": [],
+  "category": "defense",
+  "page": "defenses"
+ },
+ {
+  "id": 404,
+  "key": "gaussCannon",
+  "name": "Gauss Cannon",
+  "name_es": "Cañón Gauss",
+  "aliases": [],
+  "category": "defense",
+  "page": "defenses"
+ },
+ {
+  "id": 405,
+  "key": "ionCannon",
+  "name": "Ion Cannon",
+  "name_es": "Cañón iónico",
+  "aliases": [],
+  "category": "defense",
+  "page": "defenses"
+ },
+ {
+  "id": 406,
+  "key": "plasmaCannon",
+  "name": "Plasma Turret",
+  "name_es": "Cañón de plasma",
+  "aliases": [],
+  "category": "defense",
+  "page": "defenses"
+ },
+ {
+  "id": 407,
+  "key": "shieldDomeSmall",
+  "name": "Small Shield Dome",
+  "name_es": "Cúpula pequeña de protección",
+  "aliases": [],
+  "category": "defense",
+  "page": "defenses"
+ },
+ {
+  "id": 408,
+  "key": "shieldDomeLarge",
+  "name": "Large Shield Dome",
+  "name_es": "Cúpula grande de protección",
+  "aliases": [],
+  "category": "defense",
+  "page": "defenses"
+ },
+ {
+  "id": 502,
+  "key": "missileInterceptor",
+  "name": "Anti-Ballistic Missiles",
+  "name_es": "Misil de intercepción",
+  "aliases": [],
+  "category": "defense",
+  "page": "defenses"
+ },
+ {
+  "id": 503,
+  "key": "missileInterplanetary",
+  "name": "Interplanetary Missiles",
+  "name_es": "Misil interplanetario",
+  "aliases": [],
+  "category": "defense",
+  "page": "defenses"
+ },
+ {
+  "id": 11101,
+  "key": "lifeformTech11101",
+  "name": "Residential Sector",
+  "name_es": "Sector residencial",
+  "aliases": [],
+  "category": "lf_building",
+  "page": "lfbuildings"
+ },
+ {
+  "id": 11102,
+  "key": "lifeformTech11102",
+  "name": "Biosphere Farm",
+  "name_es": "Granja biosfera",
+  "aliases": [],
+  "category": "lf_building",
+  "page": "lfbuildings"
+ },
+ {
+  "id": 11103,
+  "key": "lifeformTech11103",
+  "name": "Research Centre",
+  "name_es": "Centro de investigación",
+  "aliases": [],
+  "category": "lf_building",
+  "page": "lfbuildings"
+ },
+ {
+  "id": 11104,
+  "key": "lifeformTech11104",
+  "name": "Academy of Sciences",
+  "name_es": "Academia de ciencias",
+  "aliases": [],
+  "category": "lf_building",
+  "page": "lfbuildings"
+ },
+ {
+  "id": 11105,
+  "key": "lifeformTech11105",
+  "name": "Neuro-Calibration Centre",
+  "name_es": "Centro de neurocalibración",
+  "aliases": [],
+  "category": "lf_building",
+  "page": "lfbuildings"
+ },
+ {
+  "id": 11106,
+  "key": "lifeformTech11106",
+  "name": "High Energy Smelting",
+  "name_es": "Fundición de alta energía",
+  "aliases": [],
+  "category": "lf_building",
+  "page": "lfbuildings"
+ },
+ {
+  "id": 11107,
+  "key": "lifeformTech11107",
+  "name": "Food Silo",
+  "name_es": "Silo de comida",
+  "aliases": [],
+  "category": "lf_building",
+  "page": "lfbuildings"
+ },
+ {
+  "id": 11108,
+  "key": "lifeformTech11108",
+  "name": "Fusion-Powered Production",
+  "name_es": "Producción alimentada por fusión",
+  "aliases": [],
+  "category": "lf_building",
+  "page": "lfbuildings"
+ },
+ {
+  "id": 11109,
+  "key": "lifeformTech11109",
+  "name": "Skyscraper",
+  "name_es": "Rascacielos",
+  "aliases": [],
+  "category": "lf_building",
+  "page": "lfbuildings"
+ },
+ {
+  "id": 11110,
+  "key": "lifeformTech11110",
+  "name": "Biotech Lab",
+  "name_es": "Laboratorio biotecnológico",
+  "aliases": [],
+  "category": "lf_building",
+  "page": "lfbuildings"
+ },
+ {
+  "id": 11111,
+  "key": "lifeformTech11111",
+  "name": "Metropolis",
+  "name_es": "Metrópolis",
+  "aliases": [],
+  "category": "lf_building",
+  "page": "lfbuildings"
+ },
+ {
+  "id": 11112,
+  "key": "lifeformTech11112",
+  "name": "Planetary Shield",
+  "name_es": "Escudo planetario",
+  "aliases": [],
+  "category": "lf_building",
+  "page": "lfbuildings"
+ }
+]
