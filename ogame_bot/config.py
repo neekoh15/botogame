@@ -15,6 +15,7 @@ DEFAULT_UNIVERSE_URL = (
 DEFAULT_PROFILE_DIR = "~/ogame-profiles/s279-en"
 DEFAULT_LOBBY_LANG = "en_GB"
 DEFAULT_CHECK_INTERVAL_SECONDS = 60.0
+DEFAULT_LOG_FILE = "logs/ogame_bot.log"
 
 _HOST_PATTERN = re.compile(r"^s(?P<number>\d+)-(?P<language>[a-z]{2,3})\.ogame\.gameforge\.com$")
 _TRUE_VALUES = {"1", "true", "yes", "on"}
@@ -48,6 +49,7 @@ class Settings:
     headless: bool
     lobby_lang: str
     check_interval: float
+    log_file: Path
 
 
 def parse_universe_url(url: str) -> Universe:
@@ -104,6 +106,7 @@ def settings_from_env(env: Mapping[str, str]) -> Settings:
             "OGAME_SESSION_CHECK_INTERVAL",
             env.get("OGAME_SESSION_CHECK_INTERVAL", str(DEFAULT_CHECK_INTERVAL_SECONDS)),
         ),
+        log_file=Path(env.get("OGAME_LOG_FILE", DEFAULT_LOG_FILE)).expanduser(),
     )
 
 
