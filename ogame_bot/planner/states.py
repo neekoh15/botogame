@@ -19,6 +19,9 @@ class QueueKind(StrEnum):
     SHIPYARD = "shipyard"
 
 
+DEFAULT_HEAD_ORDER = (QueueKind.RESEARCH, QueueKind.BUILDING, QueueKind.SHIPYARD)
+"""Default order startable queue heads are taken in when they compete for the same stock."""
+
 _QUEUE_BY_CATEGORY = {
     TechCategory.BUILDING: QueueKind.BUILDING,
     TechCategory.LF_BUILDING: QueueKind.BUILDING,
