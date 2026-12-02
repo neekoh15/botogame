@@ -56,10 +56,12 @@ class AccountRunner:
     """The only executor of an `Account`'s paths.
 
     A tick: refresh -> standing strategies -> refresh the touched planets -> world_view ->
-    `next_jobs` -> execute with item.upgrade()/build(n). A not-ok result or `GameActionError` stops only that
-    job's queue ((planet, QueueKind), or the research queue) for this tick, with no retry; other
-    queues continue. Accepted path jobs update memory via `account.mark_done` /
-    `account.add_units`, then go to `recorder`; standing orders never touch progress.
+    `next_jobs` -> execute with item.upgrade()/build(n).
+
+    A not-ok result or `GameActionError` stops only that job's queue
+    ((planet, QueueKind), or the research queue) for this tick, with no retry; other queues
+    continue. Accepted path jobs update memory via `account.mark_done` / `account.add_units`,
+    then go to `recorder`; standing orders never touch progress.
     """
 
     def __init__(
