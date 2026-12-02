@@ -1,11 +1,21 @@
 """Turns the planner's decisions into game actions, one tick at a time."""
 
+import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
 from ogame_bot.domain.account import Account
-from ogame_bot.planner.contracts import ItemKey, Job, StepRef
+from ogame_bot.domain.items import Item, LeveledItem, UnitItem
+from ogame_bot.game.contracts import ActionResult
+from ogame_bot.game.errors import GameActionError
+from ogame_bot.planner.contracts import ItemKey, Job, PathSet, QueueKind, StepRef
+from ogame_bot.planner.dispatch import next_jobs
+from ogame_bot.planner.paths import RESEARCH_SCOPE
+
+logger = logging.getLogger(__name__)
+
+_QueueId = tuple[int, QueueKind]
 
 
 class ProgressRecorder(Protocol):
@@ -77,4 +87,71 @@ class AccountRunner:
 
     async def advance(self, now: float) -> TickResult:
         """Run one tick at `now`; return the standing orders and path jobs the game accepted."""
-        raise NotImplementedError
+        await self.account.refresh()
+        standing: list[ExecutedOrder] = []
+        for strategy in self.standing:
+            try:
+                standing.extend(await strategy.run(self.account, now))
+            except Exception:  # one strategy must not abort the tick
+                logger.exception("standing strategy %s failed", type(strategy).__name__)
+        for planet_id in dict.fromkeys(order.planet_id for order in standing):
+            await self.account.planet(planet_id).refresh()
+        paths = self.account.path_set()
+        jobs = next_jobs(
+            self.account.rules, paths, self.account.progress(), self.account.world_view()
+        )
+        return TickResult(tuple(standing), await self._execute(jobs, paths))
+
+    async def _execute(self, jobs: Sequence[Job], paths: PathSet) -> tuple[Job, ...]:
+        accepted: list[Job] = []
+        stopped: set[_QueueId] = set()
+        for job in jobs:
+            step = paths.step(job.ref)
+            queue_id = (job.planet_id, step.queue)
+            if queue_id in stopped:
+                continue
+            if await self._try(job, step.target):
+                accepted.append(job)
+            else:
+                stopped.add(queue_id)
+        return tuple(accepted)
+
+    async def _try(self, job: Job, target: int) -> bool:
+        """Send `job` to the game; True if accepted (and recorded). Refusals are logged."""
+        what = f"{job.item} {job.level_or_amount} on planet {job.planet_id}"
+        try:
+            item = self._item_of(job)
+            result = await _run_item(item, job)
+        except (GameActionError, KeyError) as exc:
+            logger.warning("%s: error: %s", what, exc)
+            return False
+        if not result.ok:
+            logger.warning("%s: refused: %s", what, result.message)
+            return False
+        logger.info("%s: accepted", what)
+        try:
+            self._record(job, target, isinstance(item, UnitItem))
+        except OSError as exc:
+            logger.error("%s: accepted but progress could not be saved: %s", what, exc)
+        return True
+
+    def _item_of(self, job: Job) -> Item:
+        if job.ref.path_id == RESEARCH_SCOPE:
+            return self.account.research[job.item]
+        return self.account.planet(job.planet_id).item(job.item)
+
+    def _record(self, job: Job, target: int, is_unit: bool) -> None:
+        if is_unit:
+            self.account.add_units(job.ref, job.level_or_amount)
+            self.recorder.record_units(job.ref, job.level_or_amount)
+        elif job.level_or_amount >= target:
+            self.account.mark_done(job.ref)
+            self.recorder.record_done(job.ref)
+
+
+async def _run_item(item: Item, job: Job) -> ActionResult:
+    if isinstance(item, UnitItem):
+        return await item.build(job.level_or_amount)
+    if isinstance(item, LeveledItem):
+        return await item.upgrade()
+    raise TypeError(f"{job.item} cannot run as a job")

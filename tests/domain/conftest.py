@@ -129,3 +129,52 @@ def rules() -> GameRules:
 def techs(catalog: Catalog, rules: GameRules) -> dict[str, Tech]:
     """The catalog tech of every item in `rules`, by key."""
     return {key: catalog.resolve(key) for key in rules.items}
+
+
+@pytest.fixture(scope="session")
+def real_rules() -> GameRules:
+    """The bundled rules (`formulas.toml`) with default universe speeds."""
+    from pathlib import Path
+
+    from ogame_bot.planner.files.formulas_file import load_rules
+
+    file = Path(__file__).parents[2] / "ogame_bot" / "planner" / "data" / "formulas.toml"
+    return load_rules(file, UniverseParams())
+
+
+@pytest.fixture
+def make_real_account(catalog, real_rules):
+    """Build a one-planet account (id 1, the research planet) over the real rules and catalog.
+
+    Returns `(account, port)` refreshed once; `levels`/`resources` script the port,
+    `research_text` and `planet_text` are path files (default: empty paths).
+    """
+    import asyncio
+
+    from ogame_bot.domain.factory import AccountWiring, build_account
+    from ogame_bot.domain.income import NullIncome
+    from ogame_bot.domain.manifest import AccountManifest, PlanetEntry
+    from ogame_bot.planner.contracts import PathSet, PlayerClass, QueueKind
+    from ogame_bot.planner.files.path_file import parse_path
+
+    empty_research = '[path]\nscope = "research"\nversion = 1\n'
+    empty_planet = '[path]\nscope = "planet-1"\nversion = 1\n'
+
+    def build(levels=None, resources=None, research_text=empty_research, planet_text=empty_planet):
+        techs = {key: catalog.resolve(key) for key in real_rules.items}
+        port = FakeGamePort(techs, levels=levels, resources=resources or Resources())
+        wiring = AccountWiring(real_rules, catalog, lambda planet_id: port, NullIncome())
+        heads = (QueueKind.RESEARCH, QueueKind.BUILDING, QueueKind.SHIPYARD)
+        manifest = AccountManifest(
+            PlayerClass.DISCOVERER,
+            1,
+            "research.toml",
+            heads,
+            (PlanetEntry(1, "1:2:3", 20, "planet-1.toml"),),
+        )
+        paths = PathSet(parse_path(research_text), {1: parse_path(planet_text)})
+        account = build_account(manifest, paths, wiring)
+        asyncio.run(account.refresh())
+        return account, port
+
+    return build

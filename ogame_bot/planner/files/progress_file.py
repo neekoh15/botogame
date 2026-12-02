@@ -1,6 +1,7 @@
 """Reads and writes `progress.json`: what the runner has recorded about the paths."""
 
 import json
+import os
 from pathlib import Path as FsPath
 from typing import Any
 
@@ -55,7 +56,9 @@ def load_progress(file: FsPath) -> PathSetProgress:
 def save_progress(progress: PathSetProgress, file: FsPath) -> None:
     """Write `dump_progress(progress)` to `file` (UTF-8), creating missing parent folders."""
     file.parent.mkdir(parents=True, exist_ok=True)
-    file.write_text(dump_progress(progress), encoding="utf-8")
+    temp = file.with_name(file.name + ".tmp")
+    temp.write_text(dump_progress(progress), encoding="utf-8")
+    os.replace(temp, file)
 
 
 def _sorted_units(progress: PathSetProgress) -> list[tuple[StepRef, int]]:
