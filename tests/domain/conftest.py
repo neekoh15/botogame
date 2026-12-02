@@ -4,8 +4,10 @@ from collections.abc import Mapping
 
 import pytest
 
+from ogame_bot.game.catalog import load_catalog
 from ogame_bot.game.contracts import (
     ActionResult,
+    Catalog,
     Cost,
     Resources,
     Tech,
@@ -14,7 +16,14 @@ from ogame_bot.game.contracts import (
     TechState,
     TechStatus,
 )
-from ogame_bot.planner.contracts import ItemKey, QueuedJob
+from ogame_bot.planner.contracts import (
+    FormulaConstants,
+    GameRules,
+    ItemKey,
+    ItemSpec,
+    QueuedJob,
+    UniverseParams,
+)
 
 
 class FakeGamePort:
@@ -37,6 +46,7 @@ class FakeGamePort:
         self.costs = dict(costs or {})
         self.calls: list[tuple[str, ItemKey, int]] = []
         self.refuse = False
+        self.queued: tuple[QueuedJob, ...] = ()
 
     async def resources(self) -> Resources:
         return self._resources
@@ -52,7 +62,7 @@ class FakeGamePort:
         return TechDetails(self.techs[key], self.costs.get(key, Cost()), max_buildable=1)
 
     async def queues(self) -> tuple[QueuedJob, ...]:
-        return ()
+        return self.queued
 
     async def build_building(self, key: ItemKey) -> ActionResult:
         return self._act("build_building", key, 1)
@@ -72,3 +82,50 @@ class FakeGamePort:
 def fake_port() -> FakeGamePort:
     """An empty fake port; tests add techs, levels and costs to it."""
     return FakeGamePort(techs={})
+
+
+@pytest.fixture
+def make_port(techs):
+    """Build a scripted port over the small rules' techs."""
+
+    def build(levels=None, resources=None, queued=()) -> FakeGamePort:
+        port = FakeGamePort(techs, levels=levels, resources=resources)
+        port.queued = tuple(queued)
+        return port
+
+    return build
+
+
+@pytest.fixture(scope="session")
+def catalog() -> Catalog:
+    """The bundled technology catalog."""
+    return load_catalog()
+
+
+@pytest.fixture
+def rules() -> GameRules:
+    """Small rules: a mine, three facilities, two researches, a ship and a defense, with
+    requirements between them."""
+    specs = [
+        ItemSpec("metalMine", TechCategory.BUILDING, Cost(60, 15), factor=1.5),
+        ItemSpec("roboticsFactory", TechCategory.BUILDING, Cost(400, 120, 200), factor=2.0),
+        ItemSpec("researchLaboratory", TechCategory.BUILDING, Cost(200, 400, 200), factor=2.0),
+        ItemSpec("shipyard", TechCategory.BUILDING, Cost(400, 200, 100), factor=2.0),
+        ItemSpec("energyTechnology", TechCategory.RESEARCH, Cost(0, 800, 400), factor=2.0),
+        ItemSpec(
+            "laserTechnology",
+            TechCategory.RESEARCH,
+            Cost(200, 100),
+            factor=2.0,
+            requires={"researchLaboratory": 1, "energyTechnology": 2},
+        ),
+        ItemSpec("fighterLight", TechCategory.SHIP, Cost(3000, 1000), requires={"shipyard": 1}),
+        ItemSpec("rocketLauncher", TechCategory.DEFENSE, Cost(2000)),
+    ]
+    return GameRules(FormulaConstants(), UniverseParams(), {s.key: s for s in specs})
+
+
+@pytest.fixture
+def techs(catalog: Catalog, rules: GameRules) -> dict[str, Tech]:
+    """The catalog tech of every item in `rules`, by key."""
+    return {key: catalog.resolve(key) for key in rules.items}

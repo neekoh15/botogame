@@ -3,9 +3,9 @@
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from ogame_bot.domain.items import Building, DefenseType, Item, ShipType
-from ogame_bot.domain.ports import GamePort
-from ogame_bot.game.contracts import Coords
+from ogame_bot.domain.items import Building, DefenseType, Item, ShipType, record_states
+from ogame_bot.domain.ports import GamePort, ItemContext
+from ogame_bot.game.contracts import Coords, TechCategory
 from ogame_bot.planner.contracts import (
     Amounts,
     ItemKey,
@@ -13,7 +13,9 @@ from ogame_bot.planner.contracts import (
     PathSetProgress,
     PlanetParams,
     PlanetState,
+    QueuedJob,
     QueueKind,
+    levels_of,
 )
 from ogame_bot.planner.protocols import IncomeSource
 
@@ -57,24 +59,64 @@ class Planet:
         self.stock = Amounts()
         self.path: Path | None = None
         self.progress = PathSetProgress()
+        self._queued: tuple[QueuedJob, ...] = ()
+
+    def levels(self) -> dict[ItemKey, int]:
+        """Levels visible to this planet: account research plus its buildings and units."""
+        return levels_of(self.account.account_state(), self.state())
+
+    def queued_jobs(self) -> tuple[QueuedJob, ...]:
+        """The jobs cached by the last `refresh()`. The research queue is account-wide, so every
+        planet lists it; only the research planet's copy is the account's."""
+        return self._queued
 
     async def refresh(self) -> None:
         """Re-read stock, building levels, ship and defense counts and the queues (cached for
-        `busy`) through the port."""
-        raise NotImplementedError
+        `busy`) through the port.
+
+        A tech listed as IN_PROGRESS carries its current level, so it is read like any other.
+        """
+        resources = await self.port.resources()
+        self.stock = Amounts(
+            float(resources.metal), float(resources.crystal), float(resources.deuterium)
+        )
+        ctx = ItemContext(self.account.rules, self.levels, self.port, self.account.player_class)
+        record_states(
+            self.buildings, await self.port.tech_states(TechCategory.BUILDING), ctx, Building
+        )
+        record_states(self.ships, await self.port.tech_states(TechCategory.SHIP), ctx, ShipType)
+        record_states(
+            self.defenses, await self.port.tech_states(TechCategory.DEFENSE), ctx, DefenseType
+        )
+        self._queued = await self.port.queues()
 
     def busy(self, queue: QueueKind) -> bool:
         """True if `queue` runs a job on this planet, per the queues cached by `refresh()`."""
-        raise NotImplementedError
+        return any(job.queue is queue for job in self._queued)
 
     def state(self) -> PlanetState:
         """The planner view of this planet as of the last `refresh()`."""
-        raise NotImplementedError
+        return PlanetState(
+            planet_id=self.id,
+            params=self.params,
+            buildings={key: b.level for key, b in self.buildings.items()},
+            units={
+                **{key: s.amount for key, s in self.ships.items()},
+                **{key: d.amount for key, d in self.defenses.items()},
+            },
+            stock=self.stock,
+        )
 
     def production(self) -> Amounts:
-        """Income per second at the current levels, from the injected `income` source."""
+        """Income per second at the current levels, from the injected `income` source.
+
+        Not implemented: the projection that needs it is deferred.
+        """
         raise NotImplementedError
 
     def item(self, key: ItemKey) -> Item:
         """The building, ship or defense `key` of this planet; KeyError if it has none."""
-        raise NotImplementedError
+        for items in (self.buildings, self.ships, self.defenses):
+            if key in items:
+                return items[key]
+        raise KeyError(f"planet {self.id} has no item {key!r}")

@@ -1,21 +1,30 @@
 """The account: player class, shared research, the research path and the planets."""
 
-from typing import Any
+from dataclasses import replace
 
-from ogame_bot.domain.items import Research
+from ogame_bot.domain.items import Research, record_states
 from ogame_bot.domain.planet import Planet
 from ogame_bot.domain.ports import ItemContext
+from ogame_bot.game.contracts import TechCategory
 from ogame_bot.planner.contracts import (
+    AccountState,
     GameRules,
     ItemKey,
     Path,
     PathSet,
     PathSetProgress,
     PlayerClass,
+    QueuedJob,
     QueueKind,
     Snapshot,
     StepRef,
+    levels_of,
 )
+from ogame_bot.planner.dispatch import PlanetView, WorldView
+from ogame_bot.planner.paths import PLANET_SCOPE_PREFIX, RESEARCH_SCOPE
+
+_PLANET_QUEUES = (QueueKind.BUILDING, QueueKind.SHIPYARD)
+"""The queues a planet owns; research is the account's."""
 
 
 class Account:
@@ -44,50 +53,123 @@ class Account:
 
     def add_planet(self, planet: Planet) -> None:
         """Register `planet` under its id; ValueError if the id is already taken."""
-        raise NotImplementedError
+        if planet.id in self.planets:
+            raise ValueError(f"planet {planet.id} is already registered")
+        self.planets[planet.id] = planet
+
+    def account_state(self) -> AccountState:
+        """Player class and research levels as of the last `refresh()`."""
+        return AccountState(self.player_class, {k: r.level for k, r in self.research.items()})
 
     def research_context(self) -> ItemContext:
         """Context for research items: port of the research planet; levels are
         `levels_of(AccountState, research planet's PlanetState)`."""
-        raise NotImplementedError
+        lab_planet = self.planet(self.research_planet_id)
+
+        def levels() -> dict[ItemKey, int]:
+            return levels_of(self.account_state(), lab_planet.state())
+
+        return ItemContext(self.rules, levels, lab_planet.port, self.player_class)
 
     async def refresh(self) -> None:
         """Refresh research levels and every planet."""
-        raise NotImplementedError
+        lab_planet = self.planet(self.research_planet_id)
+        states = await lab_planet.port.tech_states(TechCategory.RESEARCH)
+        record_states(self.research, states, self.research_context(), Research)
+        for planet in self.planets.values():
+            await planet.refresh()
 
     def snapshot(self, taken_at: float) -> Snapshot:
         """The planner snapshot of the last `refresh()`, stamped `taken_at` (epoch seconds)."""
-        raise NotImplementedError
+        return Snapshot(
+            taken_at=taken_at,
+            account=self.account_state(),
+            planets=tuple(p.state() for p in self.planets.values()),
+            research_planet_id=self.research_planet_id,
+            queued=self._queued_jobs(),
+        )
 
     def path_set(self) -> PathSet:
-        """The research path plus each planet's path."""
-        raise NotImplementedError
+        """The research path plus each planet's path (planets without a path are left out);
+        ValueError when the research path is not set."""
+        if self.research_path is None:
+            raise ValueError("the account has no research path")
+        paths = {pid: p.path for pid, p in self.planets.items() if p.path is not None}
+        return PathSet(self.research_path, paths)
 
     def progress(self) -> PathSetProgress:
-        """Research progress and every planet's progress merged into one."""
-        raise NotImplementedError
+        """Research progress and every planet's progress merged into one.
 
-    def world_view(self) -> Any:
-        """The `WorldView` (planner.dispatch: levels, stock and busy queues per planet,
-        `research_busy`, `research_planet_id`, `head_order`) of the last `refresh()`.
-
-        TODO: annotate as `WorldView` once planner.dispatch is on develop (feat/planner-skeleton).
+        Not implemented yet: waits for `derive_progress` from the progress branch.
         """
         raise NotImplementedError
+
+    def world_view(self) -> WorldView:
+        """The `WorldView` (levels, stock and busy queues per planet, `research_busy`,
+        `research_planet_id`, `head_order`) of the last `refresh()`."""
+        planets = {pid: self._planet_view(p) for pid, p in self.planets.items()}
+        return WorldView(
+            research_levels={k: r.level for k, r in self.research.items()},
+            planets=planets,
+            research_busy=self.research_busy(),
+            research_planet_id=self.research_planet_id,
+            player_class=self.player_class,
+            head_order=self.head_order,
+        )
 
     def research_busy(self) -> bool:
         """True if the research queue runs a job: reads the research planet's cached queues
         (`Planet.busy`); synchronous."""
-        raise NotImplementedError
+        return self.planet(self.research_planet_id).busy(QueueKind.RESEARCH)
 
     def planet(self, planet_id: int) -> Planet:
         """The planet with that id; KeyError if unknown."""
-        raise NotImplementedError
+        try:
+            return self.planets[planet_id]
+        except KeyError:
+            raise KeyError(f"unknown planet id: {planet_id}") from None
 
     def mark_done(self, ref: StepRef) -> None:
         """Record in memory that the step `ref` is finished (research or planet progress)."""
-        raise NotImplementedError
+        progress = self._progress_of(ref)
+        self._set_progress(ref, replace(progress, done=progress.done | {ref}))
 
     def add_units(self, ref: StepRef, n: int) -> None:
         """Add `n` built units to the in-memory count of the shipyard step `ref`."""
-        raise NotImplementedError
+        progress = self._progress_of(ref)
+        built = {**progress.units_built, ref: progress.units_built.get(ref, 0) + n}
+        self._set_progress(ref, replace(progress, units_built=built))
+
+    def _progress_of(self, ref: StepRef) -> PathSetProgress:
+        if ref.path_id == RESEARCH_SCOPE:
+            return self.research_progress
+        return self.planet(_planet_id_of(ref)).progress
+
+    def _set_progress(self, ref: StepRef, progress: PathSetProgress) -> None:
+        if ref.path_id == RESEARCH_SCOPE:
+            self.research_progress = progress
+        else:
+            self.planet(_planet_id_of(ref)).progress = progress
+
+    def _planet_view(self, planet: Planet) -> PlanetView:
+        state = planet.state()
+        return PlanetView(
+            levels={**state.buildings, **state.units},
+            stock=state.stock,
+            busy=frozenset(q for q in _PLANET_QUEUES if planet.busy(q)),
+        )
+
+    def _queued_jobs(self) -> tuple[QueuedJob, ...]:
+        """Every planet's own jobs plus the research jobs of the research planet only."""
+        jobs: list[QueuedJob] = []
+        for pid, planet in self.planets.items():
+            for job in planet.queued_jobs():
+                if job.queue is not QueueKind.RESEARCH or pid == self.research_planet_id:
+                    jobs.append(job)
+        return tuple(jobs)
+
+
+def _planet_id_of(ref: StepRef) -> int:
+    if not ref.path_id.startswith(PLANET_SCOPE_PREFIX):
+        raise ValueError(f"not a planet path: {ref.path_id!r}")
+    return int(ref.path_id.removeprefix(PLANET_SCOPE_PREFIX))
