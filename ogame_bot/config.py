@@ -86,13 +86,20 @@ def _parse_positive_float(name: str, raw: str) -> float:
     return value
 
 
+def _parse_lobby_lang(raw: str) -> str:
+    value = raw.strip()
+    if not value:
+        raise ConfigError("OGAME_LOBBY_LANG no puede estar vacio")
+    return value
+
+
 def settings_from_env(env: Mapping[str, str]) -> Settings:
     """Build Settings from a mapping of environment variables."""
     return Settings(
         universe=parse_universe_url(env.get("OGAME_UNIVERSE_URL", DEFAULT_UNIVERSE_URL)),
         profile_dir=Path(env.get("OGAME_PROFILE_DIR", DEFAULT_PROFILE_DIR)).expanduser(),
         headless=_parse_bool("OGAME_HEADLESS", env.get("OGAME_HEADLESS", "false")),
-        lobby_lang=env.get("OGAME_LOBBY_LANG", DEFAULT_LOBBY_LANG).strip(),
+        lobby_lang=_parse_lobby_lang(env.get("OGAME_LOBBY_LANG", DEFAULT_LOBBY_LANG)),
         check_interval=_parse_positive_float(
             "OGAME_SESSION_CHECK_INTERVAL",
             env.get("OGAME_SESSION_CHECK_INTERVAL", str(DEFAULT_CHECK_INTERVAL_SECONDS)),

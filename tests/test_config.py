@@ -47,6 +47,7 @@ def test_settings_from_env_reads_overrides():
         {"OGAME_HEADLESS": "maybe"},
         {"OGAME_SESSION_CHECK_INTERVAL": "abc"},
         {"OGAME_SESSION_CHECK_INTERVAL": "0"},
+        {"OGAME_LOBBY_LANG": "  "},
     ],
 )
 def test_settings_from_env_rejects_bad_values(env):

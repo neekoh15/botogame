@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+from typing import Any
 
 from playwright.async_api import (
     BrowserContext,
@@ -23,6 +24,7 @@ BROWSER_CHANNEL = "chrome"
 GAME_READY_TIMEOUT_MS = 60_000
 LOBBY_JOIN_TIMEOUT_MS = 30_000
 API_TIMEOUT_MS = 20_000
+REJECTED_TOKEN_STATUSES = (401, 403)
 
 
 class LoginLinkError(RuntimeError):
@@ -53,13 +55,18 @@ class SessionManager:
     async def start(self) -> None:
         """Launch Chrome with the persistent profile."""
         self._playwright = await async_playwright().start()
-        self._context = await self._playwright.chromium.launch_persistent_context(
-            str(self._settings.profile_dir),
-            channel=BROWSER_CHANNEL,
-            headless=self._settings.headless,
-            args=["--start-maximized"],
-            no_viewport=True,
-        )
+        try:
+            self._context = await self._playwright.chromium.launch_persistent_context(
+                str(self._settings.profile_dir),
+                channel=BROWSER_CHANNEL,
+                headless=self._settings.headless,
+                args=["--start-maximized"],
+                no_viewport=True,
+            )
+        except BaseException:
+            await self._playwright.stop()
+            self._playwright = None
+            raise
         pages = self._context.pages
         self._page = pages[0] if pages else await self._context.new_page()
 
@@ -86,13 +93,14 @@ class SessionManager:
 
     async def close(self) -> None:
         """Close the browser and stop Playwright."""
-        if self._context is not None:
-            await self._context.close()
-            self._context = None
-        if self._playwright is not None:
-            await self._playwright.stop()
-            self._playwright = None
-        self._page = None
+        context, playwright = self._context, self._playwright
+        self._context = self._playwright = self._page = None
+        try:
+            if context is not None:
+                await context.close()
+        finally:
+            if playwright is not None:
+                await playwright.stop()
 
     def _context_or_raise(self) -> BrowserContext:
         if self._context is None:
@@ -116,24 +124,26 @@ class SessionManager:
         except AccountNotFoundError:
             raise
         except (LoginLinkError, PlaywrightError) as error:
-            log.warning("Flujo por API fallo (%s); usando el lobby", error)
+            log.warning("Flujo por API fallo (%s); usando el lobby", type(error).__name__)
             await self._enter_via_lobby()
         log.info("Dentro del universo %s", self._settings.universe.label)
 
-    async def _api_get_json(self, url: str, token: str, params: dict[str, str] | None = None):
+    async def _api_get_json(
+        self, url: str, token: str, params: dict[str, str] | None = None
+    ) -> Any:
         response = await self._context_or_raise().request.get(
             url,
             headers=gameforge.bearer_headers(token),
             params=params,
             timeout=API_TIMEOUT_MS,
         )
-        if response.status in (401, 403):
+        if response.status in REJECTED_TOKEN_STATUSES:
             raise NotAuthenticatedError(
                 f"Gameforge rechazo el token (HTTP {response.status}). "
                 "Ejecuta: uv run python -m scripts.init_profile"
             )
         if not response.ok:
-            raise LoginLinkError(f"HTTP {response.status} en {url}")
+            raise LoginLinkError(f"HTTP {response.status} en {gameforge.strip_query(url)}")
         return await response.json()
 
     async def _enter_via_api(self, token: str) -> None:
@@ -152,15 +162,28 @@ class SessionManager:
     async def _enter_via_lobby(self) -> None:
         context = self._context_or_raise()
         lobby_page = await context.new_page()
-        await lobby_page.goto(gameforge.lobby_url(self._settings.lobby_lang))
-        await lobby_page.wait_for_selector(
-            gameforge.LOBBY_JOIN_SELECTOR, timeout=LOBBY_JOIN_TIMEOUT_MS
-        )
-        async with context.expect_page() as new_page:
-            await lobby_page.click(gameforge.LOBBY_JOIN_SELECTOR)
-        game_page = await new_page.value
-        await self._wait_in_game(game_page)
+        try:
+            await lobby_page.goto(gameforge.lobby_url(self._settings.lobby_lang))
+            await lobby_page.wait_for_selector(
+                gameforge.LOBBY_JOIN_SELECTOR, timeout=LOBBY_JOIN_TIMEOUT_MS
+            )
+            async with context.expect_page() as new_page:
+                await lobby_page.click(gameforge.LOBBY_JOIN_SELECTOR)
+            game_page = await new_page.value
+            await self._wait_in_game(game_page)
+        except BaseException:
+            await self._close_quietly(lobby_page)
+            raise
         await self._replace_page(game_page)
+
+    @staticmethod
+    async def _close_quietly(page: Page) -> None:
+        if page.is_closed():
+            return
+        try:
+            await page.close()
+        except PlaywrightError as error:
+            log.debug("No se pudo cerrar la pestana (%s)", type(error).__name__)
 
     async def _replace_page(self, game_page: Page) -> None:
         """Make game_page the working page and close every other tab."""
@@ -173,5 +196,6 @@ class SessionManager:
         await page.wait_for_selector(gameforge.PLAYER_NAME_SELECTOR, timeout=GAME_READY_TIMEOUT_MS)
         if not gameforge.is_in_game_url(page.url, self._settings.universe):
             raise LoginLinkError(
-                f"Se entro a {page.url} en vez del universo {self._settings.universe.label}"
+                f"Se entro a {gameforge.strip_query(page.url)} "
+                f"en vez del universo {self._settings.universe.label}"
             )

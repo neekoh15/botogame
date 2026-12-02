@@ -8,6 +8,7 @@ import sys
 from ogame_bot.config import ConfigError, Settings, load_settings
 from ogame_bot.gameforge import AccountNotFoundError, NotAuthenticatedError
 from ogame_bot.session import SessionManager
+from ogame_bot.supervisor import supervise
 
 log = logging.getLogger("ogame_bot")
 
@@ -19,17 +20,11 @@ def _build_parser() -> argparse.ArgumentParser:
     )
 
 
-async def _supervise(session: SessionManager, interval: float) -> None:
-    while True:
-        await session.ensure_session()
-        await asyncio.sleep(interval)
-
-
 async def _run(settings: Settings) -> None:
     session = SessionManager(settings)
-    await session.start()
     try:
-        await _supervise(session, settings.check_interval)
+        await session.start()
+        await supervise(session, settings.check_interval)
     finally:
         await session.close()
 

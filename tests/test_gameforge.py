@@ -6,6 +6,7 @@ from ogame_bot.gameforge import (
     extract_token,
     is_in_game_url,
     select_account,
+    strip_query,
 )
 
 UNIVERSE = parse_universe_url("https://s279-en.ogame.gameforge.com/game/index.php")
@@ -37,6 +38,11 @@ def test_extract_token_session_cookie_never_expires():
 )
 def test_extract_token_none_when_missing_or_expired(cookies):
     assert extract_token(cookies, now=NOW) is None
+
+
+def test_strip_query_removes_query_and_fragment():
+    url = "https://s279-en.ogame.gameforge.com/game/index.php?page=x&token=secret#frag"
+    assert strip_query(url) == "https://s279-en.ogame.gameforge.com/game/index.php"
 
 
 def _account(number, language, account_id):

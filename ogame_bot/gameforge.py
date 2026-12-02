@@ -70,6 +70,11 @@ def select_account(accounts: Sequence[Mapping[str, Any]], universe: Universe) ->
     )
 
 
+def strip_query(url: str) -> str:
+    """Drop query string and fragment so a URL is safe to log."""
+    return urlparse(url)._replace(query="", fragment="").geturl()
+
+
 def is_in_game_url(url: str, universe: Universe) -> bool:
     """True when the URL belongs to the configured universe's game host."""
     return (urlparse(url).hostname or "") == universe.host
