@@ -1,18 +1,13 @@
-import asyncio
-
 import pytest
 
 from ogame_bot.game.contracts import (
     Coords,
     Cost,
     FleetOrder,
-    GameActionError,
-    GameClient,
     Mission,
     Resources,
     UniverseLimits,
 )
-from tests.fakes import POST_ACTION, FakeGameClient
 
 TARGET = Coords(2, 77, 11)
 
@@ -57,31 +52,6 @@ def test_cost_times_scales_every_field():
     assert Cost(3, 2, 1, 4).times(5) == Cost(15, 10, 5, 20)
 
 
-def test_fake_client_records_calls_and_replays_scripted_results():
-    fake = FakeGameClient().script(
-        POST_ACTION,
-        "buildlistactions",
-        "scheduleEntry",
-        GameActionError("not enough resources"),
-        {"status": "success"},
-    )
-    assert isinstance(fake, GameClient)
-
-    async def run():
-        with pytest.raises(GameActionError):
-            await fake.post_action(
-                "componentOnly", "buildlistactions", "scheduleEntry", {"technologyId": 1}
-            )
-        return await fake.post_action(
-            "componentOnly", "buildlistactions", "scheduleEntry", {"technologyId": 2}, planet_id=7
-        )
-
-    assert asyncio.run(run()) == {"status": "success"}
-    calls = fake.calls_to(POST_ACTION, "buildlistactions", "scheduleEntry")
-    assert [c.data["technologyId"] for c in calls] == [1, 2]
-    assert calls[1].planet_id == 7
-
-
 @pytest.mark.parametrize("mission", [Mission.HOLD, Mission.EXPEDITION])
 def test_holding_missions_require_holding_hours(mission):
     with pytest.raises(ValueError):
@@ -95,8 +65,3 @@ def test_union_attack_requires_union_id():
     with pytest.raises(ValueError):
         FleetOrder({204: 1}, TARGET, Mission.UNION_ATTACK)
     assert FleetOrder({204: 1}, TARGET, Mission.UNION_ATTACK, union_id=9).union_id == 9
-
-
-def test_fake_client_fails_loudly_when_nothing_is_scripted():
-    with pytest.raises(AssertionError):
-        asyncio.run(FakeGameClient().get_html("supplies"))

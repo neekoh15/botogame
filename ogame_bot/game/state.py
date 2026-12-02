@@ -4,6 +4,7 @@ No function here changes game state. All take an injected `GameClient` (and `Cat
 technologies are resolved) and an optional `planet_id` (None = the selected planet).
 """
 
+import logging
 import re
 from collections.abc import Iterator
 from dataclasses import dataclass, field
@@ -18,6 +19,7 @@ from ogame_bot.game.contracts import (
     EventCounts,
     FleetEvent,
     GameClient,
+    GameError,
     Mission,
     Resources,
     Tech,
@@ -26,6 +28,8 @@ from ogame_bot.game.contracts import (
     TechState,
     TechStatus,
 )
+
+logger = logging.getLogger(__name__)
 
 _STATUS_BY_MARKUP = {
     "on": TechStatus.AVAILABLE,
@@ -259,7 +263,12 @@ async def get_tech_details(
     ep = endpoints.TECH_DETAILS
     query = ep.query(**{endpoints.FIELD_TECHNOLOGY: tech.id})
     data = await client.get_json(ep.page, ep.component, ep.action, query, planet_id=planet_id)
-    cost, max_buildable = parse_tech_details(data["content"]["technologydetails"])
+    html = _content_html(data, "technologydetails")
+    if html is None:
+        raise GameError(
+            f"unexpected {ep.component}/{ep.action} response: no content.technologydetails"
+        )
+    cost, max_buildable = parse_tech_details(html)
     return TechDetails(tech, cost, max_buildable)
 
 
@@ -281,4 +290,14 @@ async def get_fleet_events(client: GameClient) -> list[FleetEvent]:
     """
     ep = endpoints.CATCH_EVENTS
     data = await client.get_json(ep.page, ep.component, ep.action, ep.query())
-    return parse_fleet_events(data["content"]["eventlist"])
+    html = _content_html(data, "eventlist")
+    if html is None:
+        logger.warning("unexpected %s/%s response: no content.eventlist", ep.component, ep.action)
+        return []
+    return parse_fleet_events(html)
+
+
+def _content_html(data: dict[str, Any], key: str) -> str | None:
+    content = data.get("content")
+    html = content.get(key) if isinstance(content, dict) else None
+    return html if isinstance(html, str) else None
