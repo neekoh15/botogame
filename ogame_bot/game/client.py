@@ -25,8 +25,8 @@ _log = logging.getLogger(__name__)
 
 GAME_PATH = "/game/index.php"
 PLANET_ID_FORM_FIELD = "planetId"
+# Switch: also send `planetId` in POST forms. The first live run confirms if `cp` is enough.
 SEND_PLANET_ID_IN_FORM = False
-"""Switch: also send `planetId` in POST forms. The first live run confirms if `cp` is enough."""
 _TOKEN_ERROR_RE = re.compile(r"token|session", re.IGNORECASE)
 _READ_TOKEN_JS = "() => (typeof window.token === 'string' ? window.token : null)"
 _FETCH_JS = """async ({url, body}) => {
@@ -37,16 +37,15 @@ _FETCH_JS = """async ({url, body}) => {
     init.headers['Content-Type'] = 'application/x-www-form-urlencoded; charset=UTF-8';
   }
   const r = await fetch(url, init);
-  return {status: r.status, url: r.url, text: await r.text()};
+  return {status: r.status, text: await r.text()};
 }"""
 
 
 @dataclass(frozen=True)
 class RawResponse:
-    """What the in-page fetch hands back: HTTP status, final URL (after redirects) and body."""
+    """What the in-page fetch hands back: HTTP status and body."""
 
     status: int
-    url: str
     text: str
 
 
@@ -139,7 +138,6 @@ class PageGameClient:
         self._lock = lock
         self._base_url = base_url
         self._token: str | None = None
-        self._token_read = False
 
     async def get_json(
         self,
@@ -191,10 +189,14 @@ class PageGameClient:
         self, url: str, form: QueryParams | None, planet_id: int | None
     ) -> dict[str, Any]:
         """One request plus at most one retry after re-reading the token."""
-        if not self._token_read:
-            await self._reread_token()
         for attempt in (1, 2):
-            body = None if form is None else self._encode(form, planet_id)
+            if form is not None and self._token is None:
+                await self._reread_token()  # missing token: the page may have it by now
+            if form is not None and self._token is None:
+                if attempt == 1:
+                    continue
+                break
+            body = None if form is None else encode_form(form, self._token or "", planet_id)
             data = parse_json_object((await self._fetch(url, body)).text)
             if data is not None and not is_token_invalid(data):
                 return self._adopt(data)
@@ -203,7 +205,7 @@ class PageGameClient:
                     "Token rechazado o respuesta no JSON en %s; reintento", strip_query(url)
                 )
                 await self._reread_token()
-        raise TokenError(f"token rejected twice for {strip_query(url)}")
+        raise TokenError(f"token missing or rejected twice for {strip_query(url)}")
 
     def _adopt(self, data: dict[str, Any]) -> dict[str, Any]:
         """Store the rotated token, then raise `GameActionError` unless the call succeeded."""
@@ -214,16 +216,10 @@ class PageGameClient:
             raise GameActionError(error_message(data) or "game reported failure", data)
         return data
 
-    def _encode(self, form: QueryParams, planet_id: int | None) -> str:
-        if self._token is None:
-            raise TokenError("window.token is not available on the page")
-        return encode_form(form, self._token, planet_id)
-
     async def _reread_token(self) -> None:
         value = await self._page_provider().evaluate(_READ_TOKEN_JS)
         self._token = value if isinstance(value, str) and value else None
-        self._token_read = True
 
     async def _fetch(self, url: str, body: str | None) -> RawResponse:
         raw = await self._page_provider().evaluate(_FETCH_JS, {"url": url, "body": body})
-        return RawResponse(status=raw["status"], url=raw["url"], text=raw["text"])
+        return RawResponse(status=raw["status"], text=raw["text"])

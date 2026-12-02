@@ -21,7 +21,8 @@ class GameClient(Protocol):
        every `get_html` (navigation).
     b) Any JSON response carrying `newAjaxToken`, from GET or POST, replaces the stored token.
     c) A response is a success when `success is True` or `status == "success"`; an absent
-       `status` is fine when `success` is true. Anything else raises `GameActionError` with
+       `status` is fine when `success` is true, and a response with neither `success` nor
+       `status` and no `errors` is a success (plain GET reads). Anything else raises `GameActionError` with
        `errors[0].message` (the whole response is in `.raw`).
     d) If the response shows an invalid or expired token (or is not JSON, e.g. a redirect to
        the login), the client re-reads `window.token` from the page once and retries the request

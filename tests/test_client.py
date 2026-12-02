@@ -132,9 +132,22 @@ def test_get_json_sends_cp_and_html_rereads_token() -> None:
 
 
 async def _test_get_json_sends_cp_and_html_rereads_token() -> None:
-    page = FakePage([SECRET, "after-nav"], [_json(foo=1), "<html/>"])
+    page = FakePage(["after-nav"], [_json(foo=1), "<html/>"])
     client = _client(page)
     assert (await client.get_json("p", "c", "a", planet_id=7))["foo"] == 1
     assert "cp=7" in page.fetches[0]["url"]
     assert await client.get_html("supplies") == "<html/>"
     assert page.tokens == []
+
+
+def test_missing_token_is_reread_before_post() -> None:
+    page = FakePage([None, "tok-late"], [_json(success=True)])
+    asyncio.run(_client(page).post_action("p", "c", "a", {}))
+    assert parse_qs(page.fetches[0]["body"])["token"] == ["tok-late"]
+
+
+def test_post_without_any_token_raises_token_error() -> None:
+    page = FakePage([None, None, None], [])
+    with pytest.raises(TokenError):
+        asyncio.run(_client(page).post_action("p", "c", "a", {}))
+    assert page.fetches == []
