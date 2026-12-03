@@ -10,15 +10,21 @@ from ogame_bot.planner.auto.contracts import (
     EconomyConfig,
     RuleOutput,
 )
-from ogame_bot.planner.auto.economy_candidates import MineCandidate, mine_candidates
+from ogame_bot.planner.auto.economy_candidates import (
+    MineCandidate,
+    affordable_mines,
+    mine_energy_increase,
+    solar_candidate,
+)
 from ogame_bot.planner.auto.economy_heads import EconomyWorld, economy_world
 from ogame_bot.planner.auto.economy_sim import Boost, ready_times
 from ogame_bot.planner.dispatch_heads import levels_for
 from ogame_bot.planner.formulas.durations import DurationContext, duration_seconds
 from ogame_bot.planner.formulas.mine_gain import mine_rate_increase
+from ogame_bot.planner.formulas.solar_gain import solar_rate_increase
 from ogame_bot.planner.paths import PathStep, StepRef, auto_step_id
 from ogame_bot.planner.specs import GameRules
-from ogame_bot.planner.states import QueueKind
+from ogame_bot.planner.states import Amounts, QueueKind
 
 _WAIT_DECIMALS = 3
 """Waits closer than a millisecond tie, so float noise does not pick the winner."""
@@ -40,7 +46,8 @@ class _Outcome:
 class EconomyRule:
     """Builds the next mine step of a planet's path early while its building queue is idle and
     its head cannot be paid yet, when no head waiting on the planet's resources is delayed by
-    more than `config.tolerance_minutes`.
+    more than `config.tolerance_minutes`. When the planet's energy is short (negative, or too
+    low for a mine) its next solar plant step competes too, up to `config.max_solar_level`.
 
     Among the mines that pass, the one leaving the shortest longest wait wins (ties go to the
     earlier path step); it is built even when that wait does not change, as free production.
@@ -65,7 +72,7 @@ class EconomyRule:
         without = ready_times(world.stock, inputs.economies[world.planet_id].rate, world.heads)
         accepted = [
             outcome
-            for candidate in mine_candidates(self.rules, inputs, world.planet_id, world.stock)
+            for candidate in self._candidates(inputs, world)
             if candidate.ref != world.building_head.ref
             and (outcome := self._outcome(inputs, world, candidate, without)) is not None
         ]
@@ -76,6 +83,32 @@ class EconomyRule:
         )
         return self._auto_step(inputs, world, best, max(without.values()) - best.longest_wait)
 
+    def _candidates(self, inputs: AutoInputs, world: EconomyWorld) -> list[MineCandidate]:
+        """The mines the planet's energy covers, plus its next solar plant step when energy is
+        short: the balance is negative or a mine was left out for want of energy."""
+        balance = inputs.economies[world.planet_id].energy
+        mines = list(affordable_mines(self.rules, inputs, world.planet_id, world.stock))
+        fits = [m for m in mines if mine_energy_increase(self.rules, m) <= balance]
+        short = balance < 0 or len(fits) < len(mines)
+        solar = (
+            solar_candidate(
+                self.rules, inputs, world.planet_id, world.stock, self.config.max_solar_level
+            )
+            if short
+            else None
+        )
+        return [*fits, *([solar] if solar else [])]
+
+    def _boost_rate(self, inputs: AutoInputs, planet_id: int, candidate: MineCandidate) -> Amounts:
+        economy = inputs.economies[planet_id]
+        item = candidate.step.item
+        spec = self.rules.spec(item)
+        if item == self.rules.constants.solar_plant_key:
+            return solar_rate_increase(
+                self.rules, spec, candidate.level, economy.energy, economy.rate
+            )
+        return mine_rate_increase(self.rules, spec, candidate.level, economy.rate)
+
     def _outcome(
         self,
         inputs: AutoInputs,
@@ -85,8 +118,7 @@ class EconomyRule:
     ) -> _Outcome | None:
         rate = inputs.economies[world.planet_id].rate
         build_s = self._build_seconds(inputs, world.planet_id, candidate)
-        spec = self.rules.spec(candidate.step.item)
-        boost = Boost(build_s, mine_rate_increase(self.rules, spec, candidate.level, rate))
+        boost = Boost(build_s, self._boost_rate(inputs, world.planet_id, candidate))
         heads = [
             replace(h, not_before=max(h.not_before, build_s))
             if h.ref == world.building_head.ref

@@ -39,10 +39,13 @@ SECONDS_PER_MINUTE = 60
 
 @dataclass(frozen=True)
 class EconomyConfig:
-    """Economy pull-forward rule settings: how many minutes a waiting head may be delayed."""
+    """Economy pull-forward rule settings: how many minutes a waiting head may be delayed and the
+    solar plant level it never exceeds."""
 
     enabled: bool = True
     tolerance_minutes: float = 0.0
+    max_solar_level: int = 25
+    """Highest solar plant level the rule may propose."""
 
     @property
     def tolerance_seconds(self) -> float:

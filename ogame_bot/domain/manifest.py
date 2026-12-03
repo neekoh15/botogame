@@ -46,7 +46,7 @@ _ENERGY = "energy"
 _STORAGE_KEYS = {"max", "fill_ratio"}
 _ENERGY_KEYS = {"enabled"}
 _ECONOMY = "economy"
-_ECONOMY_KEYS = {"enabled", "tolerance_minutes"}
+_ECONOMY_KEYS = {"enabled", "tolerance_minutes", "max_solar_level"}
 _STORAGE_RESOURCES = (ResourceKind.METAL, ResourceKind.CRYSTAL, ResourceKind.DEUTERIUM)
 
 
@@ -155,7 +155,10 @@ def _economy(raw: dict[str, Any] | None) -> EconomyConfig | None:
     tolerance = raw.get("tolerance_minutes", 0.0)
     if isinstance(tolerance, bool) or not isinstance(tolerance, int | float) or tolerance < 0:
         raise DataFileError("manifest: [economy] `tolerance_minutes` must be a number >= 0")
-    return EconomyConfig(enabled=enabled, tolerance_minutes=float(tolerance))
+    max_solar = raw.get("max_solar_level", EconomyConfig.max_solar_level)
+    if not _is_int(max_solar) or max_solar < 1:
+        raise DataFileError("manifest: [economy] `max_solar_level` must be an integer >= 1")
+    return EconomyConfig(enabled, float(tolerance), max_solar)
 
 
 def _read(file: FsPath) -> str:

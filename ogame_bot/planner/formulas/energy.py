@@ -34,3 +34,12 @@ def satellite_energy(spec: ItemSpec, max_temp: int) -> int:
         return 0
     per_unit = production.base * (production.temp_offset + production.temp_slope * max_temp)
     return max(0, math.floor(per_unit + _FLOAT_EPSILON))
+
+
+def energy_output(spec: ItemSpec, level: int) -> int:
+    """Energy per hour a building (solar plant) yields at `level`: `floor(base * L * growth**L)`;
+    0 at level 0 or without a production spec."""
+    production = spec.production
+    if production is None or level <= 0:
+        return 0
+    return math.floor(production.base * level * production.growth**level + _FLOAT_EPSILON)

@@ -139,3 +139,59 @@ def test_delay_is_infinite_only_when_it_turns_a_wait_unpayable():
     rule = EconomyRule(EconomyConfig(True, 0.0), _rules())
     assert rule._too_late(100.0, float("inf"))
     assert not rule._too_late(float("inf"), float("inf"))
+
+
+# --- solar plant candidate when energy is short ---
+
+SOLAR = ProductionSpec(ResourceKind.ENERGY, 20)
+
+
+def _solar_rules() -> GameRules:
+    rules = _rules()
+    items = {
+        **rules.items,
+        "solarPlant": ItemSpec(
+            "solarPlant", TechCategory.BUILDING, Cost(100, 50), production=SOLAR
+        ),
+    }
+    return GameRules(rules.constants, rules.universe, items)
+
+
+def _run_solar(path, stock, tolerance=0.0, max_solar=25, **kwargs):
+    rule = EconomyRule(EconomyConfig(True, tolerance, max_solar), _solar_rules())
+    return rule(_inputs(path, stock, **kwargs)).steps
+
+
+SOLAR_PATH = [_head(), PathStep("s", "solarPlant", B, 30)]
+
+
+def test_negative_energy_proposes_the_next_solar_step():
+    (auto,) = _run_solar(SOLAR_PATH, INCIDENT_STOCK, levels={"solarPlant": 5}, energy=-10)
+    assert (auto.step.item, auto.step.target) == ("solarPlant", 6)
+    assert auto.reason is AutoReason.ECONOMY_PULL_FORWARD
+    assert (auto.for_item, auto.for_level) == ("big", 1)
+
+
+def test_solar_is_not_considered_while_energy_is_enough():
+    assert _run_solar(SOLAR_PATH, INCIDENT_STOCK, levels={"solarPlant": 5}, energy=0) == ()
+
+
+def test_solar_is_considered_when_a_mine_was_left_out_for_energy():
+    path = [*SOLAR_PATH, PathStep("d", "deutMine", B, 8)]
+    levels = {"solarPlant": 5, "deutMine": 7}
+    (auto,) = _run_solar(path, INCIDENT_STOCK, levels=levels, energy=1)
+    assert auto.step.item == "solarPlant"
+
+
+def test_solar_is_never_proposed_above_the_cap():
+    path = [_head(), PathStep("s", "solarPlant", B, 30)]
+    assert _run_solar(path, INCIDENT_STOCK, levels={"solarPlant": 25}, energy=-10) == ()
+    assert _run_solar(path, INCIDENT_STOCK, levels={"solarPlant": 24}, energy=-10)
+    assert _run_solar(path, INCIDENT_STOCK, levels={"solarPlant": 5}, max_solar=5, energy=-10) == ()
+
+
+def test_solar_that_delays_a_head_beyond_the_tolerance_is_rejected():
+    stock = Amounts(12_000, 4_990, 4_000)  # 10 crystal short for the head; solar costs 50 crystal
+    levels = {"solarPlant": 5}
+    assert _run_solar(SOLAR_PATH, stock, levels=levels, energy=-10) == ()
+    assert _run_solar(SOLAR_PATH, stock, tolerance=600, levels=levels, energy=-10)

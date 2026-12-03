@@ -61,6 +61,13 @@ def test_economy_table_missing_is_off_and_empty_takes_defaults() -> None:
     assert economy.tolerance_seconds == 0
 
 
+def test_economy_max_solar_level_defaults_to_25_and_is_read() -> None:
+    default = parse_auto_config("[economy]").economy
+    assert default is not None and default.max_solar_level == 25
+    economy = parse_auto_config("[economy]\nmax_solar_level = 20").economy
+    assert economy is not None and economy.max_solar_level == 20
+
+
 def test_economy_parses_tolerance_minutes_as_seconds() -> None:
     economy = parse_auto_config("[economy]\nenabled = false\ntolerance_minutes = 1.5").economy
     assert economy is not None and economy.enabled is False
@@ -70,6 +77,10 @@ def test_economy_parses_tolerance_minutes_as_seconds() -> None:
 @pytest.mark.parametrize(
     "text",
     [
+        "[economy]\nmax_solar_level = 0",
+        "[economy]\nmax_solar_level = -3",
+        "[economy]\nmax_solar_level = true",
+        "[economy]\nmax_solar_level = 2.5",
         "[economy]\ntolerance_minutes = -1",
         "[economy]\ntolerance_minutes = true",
         "[economy]\nenabled = 1",
