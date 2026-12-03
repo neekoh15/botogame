@@ -157,6 +157,8 @@ class FormulaConstants:
     shipyard_key: ItemKey = "shipyard"
     lab_key: ItemKey = "researchLaboratory"
     plasma_key: ItemKey = "plasmaTechnology"
+    solar_plant_key: ItemKey = "solarPlant"
+    solar_satellite_key: ItemKey = "solarSatellite"
     plasma_bonus_per_level: Mapping[ResourceKind, float] = field(
         default_factory=lambda: {
             ResourceKind.METAL: 0.01,

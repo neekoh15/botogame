@@ -10,6 +10,7 @@ from ogame_bot.planner.states import QueueKind
 
 RESEARCH_SCOPE = "research"
 PLANET_SCOPE_PREFIX = "planet-"
+AUTO_STEP_PREFIX = "auto."
 _REF_SEPARATOR = ":"
 _STEP_ID = re.compile(r"[A-Za-z0-9_.\-]+", re.ASCII)
 _PLANET_SCOPE = re.compile(rf"{PLANET_SCOPE_PREFIX}(0|[1-9][0-9]*)", re.ASCII)
@@ -20,12 +21,22 @@ def _check_scope(scope: str) -> None:
         raise PathError(f"bad path scope {scope!r}: use 'research' or 'planet-<id>'")
 
 
+def auto_step_id(item: ItemKey, target: int) -> str:
+    """Id of a step the auto rules add (never written in path files): "auto.<item>.<target>"."""
+    return f"{AUTO_STEP_PREFIX}{item}.{target}"
+
+
 @dataclass(frozen=True)
 class StepRef:
     """Address of a step: the path it lives in ("research" / "planet-<id>") and its step id."""
 
     path_id: str
     step_id: str
+
+
+def is_auto(ref: StepRef) -> bool:
+    """True if the reference points at a step added by the auto rules."""
+    return ref.step_id.startswith(AUTO_STEP_PREFIX)
 
 
 def parse_ref(text: str, home_path_id: str) -> StepRef:
