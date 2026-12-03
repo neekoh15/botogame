@@ -9,7 +9,7 @@ from ogame_bot.game.contracts import Resources
 from ogame_bot.planner.auto.contracts import AutoInputs, AutoPlan, AutoReason, AutoStep
 from ogame_bot.planner.contracts import QueueKind, StepRef
 from ogame_bot.planner.paths import PathStep, auto_step_id, is_auto
-from tests.domain.test_domain_runner_tick import LAB, PLANET, RESEARCH
+from tests.fakes import LAB, PLANET, RESEARCH
 
 RICH = Resources(metal=1_000_000, crystal=1_000_000, deuterium=1_000_000)
 STORAGE = "metalStorage"

@@ -8,12 +8,12 @@ from playwright.async_api import Error as PlaywrightError
 
 from ogame_bot.config import settings_from_env
 from ogame_bot.session import SessionManager
-from tests.test_session_cdp import GAME_URL, _Browser, _Context, _Page
+from tests.fakes_session import GAME_URL, FakeBrowser, FakeContext, FakePage
 
 LOBBY_URL = "https://lobby.ogame.gameforge.com/"
 
 
-class _StalePage(_Page):
+class _StalePage(FakePage):
     """Passes the DOM check until reloaded; the reload lands on `after_reload_url`."""
 
     def __init__(self, after_reload_url: str, reload_error: Exception | None = None) -> None:
@@ -35,9 +35,11 @@ class _StalePage(_Page):
         return object()
 
 
-def _manager(tmp_path: Path, page: _Page, owned: bool = True) -> tuple[SessionManager, list[int]]:
+def _manager(
+    tmp_path: Path, page: FakePage, owned: bool = True
+) -> tuple[SessionManager, list[int]]:
     manager = SessionManager(settings_from_env({"OGAME_PROFILE_DIR": str(tmp_path / "p")}))
-    manager._browser = _Browser(_Context([page]))
+    manager._browser = FakeBrowser(FakeContext([page]))
     manager._page = page
     if owned:
         manager._bot_pages.add(page)

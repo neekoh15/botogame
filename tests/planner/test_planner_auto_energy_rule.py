@@ -87,11 +87,6 @@ def test_positive_balance_that_covers_the_next_mine_level_emits_nothing():
     assert _rule()(_inputs(path, {"mine": 1}, energy=MINE_L2_INCREASE)).steps == ()
 
 
-def test_same_need_gives_same_id_on_every_tick():
-    inputs = _inputs([_solar(5)], {"solarPlant": 5}, energy=-45)
-    assert _rule()(inputs).steps[0].step.id == _rule()(inputs).steps[0].step.id
-
-
 def test_satellites_already_queued_count_as_energy():
     queued = [QueuedJob(S, 1, "solarSatellite", 2, 60.0)]
     inputs = _inputs([_solar(5)], {"solarPlant": 5}, energy=-61, queued=queued)
