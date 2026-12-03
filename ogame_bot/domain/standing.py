@@ -23,7 +23,9 @@ from ogame_bot.domain.ship_keys import CARGO_KEYS, EXPLORER, FORBIDDEN_BUILD_KEY
 from ogame_bot.game.contracts import FleetStatus
 from ogame_bot.game.errors import GameActionError, GameError
 from ogame_bot.planner.contracts import Amounts, PlayerClass, QueueKind
+from ogame_bot.planner.dispatch_heads import find_heads
 from ogame_bot.planner.next_step import pending_steps
+from ogame_bot.planner.paths import is_auto
 
 logger = logging.getLogger(__name__)
 
@@ -73,8 +75,9 @@ class CargoStandingOrder:
         reserves = _reserves(account)
         orders: list[ExecutedOrder] = []
         explorers_ordered = 0
+        auto_shipyard = _auto_shipyard_planets(account)
         for planet in account.planets.values():
-            if not _shipyard_free(planet):
+            if planet.id in auto_shipyard or not _shipyard_free(planet):
                 continue
             stock = planet.stock
             wanted = 0
@@ -185,7 +188,8 @@ def _explorer_wanted(planet: Planet, explorers_ordered: int, status: FleetStatus
 def _reserves(account: Account) -> dict[int, Amounts]:
     """What the paths still have to pay, by paying planet: for the research queue and each
     planet's building queue, the cost of the first step still to start. While a job runs,
-    that is the step after it, so the resources are there when the queue frees."""
+    that is the step after it, so the resources are there when the queue frees. The whole
+    batch of auto shipyard steps (satellites) is reserved too."""
     if account.research_path is None or account.research_planet_id not in account.planets:
         return {}
     pending = pending_steps(
@@ -198,7 +202,23 @@ def _reserves(account: Account) -> dict[int, Amounts]:
     reserves: dict[int, Amounts] = {}
     for step in pending:
         reserves[step.planet_id] = reserves.get(step.planet_id, Amounts()) + step.cost
+    plan = account.auto_plan()
+    for auto in plan.steps if plan is not None else ():
+        ship = account.planets[auto.planet_id].ships.get(auto.step.item)
+        if auto.step.queue is QueueKind.SHIPYARD and ship is not None:
+            cost = ship.cost(auto.step.target)
+            reserves[auto.planet_id] = reserves.get(auto.planet_id, Amounts()) + cost
     return reserves
+
+
+def _auto_shipyard_planets(account: Account) -> frozenset[int]:
+    """Planets whose shipyard head is an auto step: the satellites go first there."""
+    if account.auto_plan() is None:
+        return frozenset()
+    heads = find_heads(account.path_set(), account.progress(), account.world_view())
+    return frozenset(
+        h.planet_id for h in heads if h.step.queue is QueueKind.SHIPYARD and is_auto(h.ref)
+    )
 
 
 def _shipyard_free(planet: Planet) -> bool:
