@@ -74,12 +74,19 @@ class Account:
         return ItemContext(self.rules, levels, lab_planet.port, self.player_class)
 
     async def refresh(self) -> None:
-        """Refresh research levels and every planet."""
+        """Refresh the queues, then research levels and every planet's levels.
+
+        Queues are always read before the levels they explain (see `Planet.refresh`); the
+        research queue is the research planet's, so it is read before the research levels.
+        """
         lab_planet = self.planet(self.research_planet_id)
+        await lab_planet.refresh_queues()
         states = await lab_planet.port.tech_states(TechCategory.RESEARCH)
         record_states(self.research, states, self.research_context(), Research)
+        await lab_planet.refresh_levels()
         for planet in self.planets.values():
-            await planet.refresh()
+            if planet is not lab_planet:
+                await planet.refresh()
 
     def snapshot(self, taken_at: float) -> Snapshot:
         """The planner snapshot of the last `refresh()`, stamped `taken_at` (epoch seconds)."""
