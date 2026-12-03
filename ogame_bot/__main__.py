@@ -35,6 +35,9 @@ from ogame_bot.reload_policy import EXIT_FATAL, EXIT_LOCKED
 from ogame_bot.reload_process import launch_bot, make_change_detector
 from ogame_bot.reload_supervisor import ReloadSupervisor
 from ogame_bot.session import SessionManager
+from ogame_bot.status.fleet_probe import FleetStatusProbe
+from ogame_bot.status.names import spanish_names
+from ogame_bot.status.reporter import PlanReporter
 
 log = logging.getLogger("ogame_bot")
 
@@ -69,7 +72,7 @@ def _build_bot(settings: Settings, session: SessionManager) -> BotLoop:
     recorder = JsonProgressRecorder(progress_file_for(manifest_file))
     recorder.restore_into(account)
     home_id = account.research_planet_id
-    fleet = LiveFleetPort(client, catalog, home_id)
+    fleet = FleetStatusProbe(LiveFleetPort(client, catalog, home_id))
     allocation = load_checked_allocation(manifest_file, wiring)
     runner = AccountRunner(account, recorder, standing=[CargoStandingOrder(fleet, allocation)])
     dispatcher = ExpeditionDispatcher(
@@ -80,7 +83,15 @@ def _build_bot(settings: Settings, session: SessionManager) -> BotLoop:
         astrophysics_level=lambda: _research_level(account, ASTROPHYSICS),
     )
     metrics = _build_metrics(settings, client, catalog, rules, home_id)
-    return BotLoop(runner, dispatcher, session, lambda: queue_ends(account), metrics=metrics)
+    plan_status = PlanReporter(account, spanish_names(), fleet.slots)
+    return BotLoop(
+        runner,
+        dispatcher,
+        session,
+        lambda: queue_ends(account),
+        metrics=metrics,
+        plan_status=plan_status,
+    )
 
 
 def _research_level(account: Account, key: str) -> int:
