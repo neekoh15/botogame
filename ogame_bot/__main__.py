@@ -50,6 +50,8 @@ from ogame_bot.session import SessionManager
 from ogame_bot.status.fleet_probe import FleetStatusProbe
 from ogame_bot.status.names import spanish_names
 from ogame_bot.status.reporter import PlanReporter
+from ogame_bot.universe_params import CACHE_FILE_NAME as SERVER_DATA_CACHE_NAME
+from ogame_bot.universe_params import fetch_server_data, resolve_universe_params
 
 if TYPE_CHECKING:  # fastapi/uvicorn are imported lazily: a reload may run without them
     from ogame_bot.debug_api.wiring import DebugApi
@@ -87,11 +89,13 @@ class _AccountParts:
     allocation: AllocationConfig
 
 
-def _build_account(settings: Settings, session: SessionManager) -> _AccountParts:
+def _build_account(
+    settings: Settings, session: SessionManager, universe: UniverseParams
+) -> _AccountParts:
     """Wire the game side: client, account (restored from progress), fleet probe, allocation."""
     client = PageGameClient(lambda: session.page, session.lock, settings.universe.base_url)
     catalog = load_catalog()
-    rules = load_rules(DEFAULT_FORMULAS_PATH, UniverseParams())
+    rules = load_rules(DEFAULT_FORMULAS_PATH, universe)
     wiring = AccountWiring(
         rules, catalog, lambda planet_id: LiveGamePort(client, catalog, planet_id), NullIncome()
     )
@@ -110,9 +114,11 @@ def _build_runner(parts: _AccountParts) -> AccountRunner:
     return AccountRunner(parts.account, parts.recorder, standing=standing)
 
 
-def _build_bot(settings: Settings, session: SessionManager) -> tuple[BotLoop, "DebugApi | None"]:
+def _build_bot(
+    settings: Settings, session: SessionManager, universe: UniverseParams
+) -> tuple[BotLoop, "DebugApi | None"]:
     """Wire the real objects: the account side, then runner, expeditions, metrics and the loop."""
-    parts = _build_account(settings, session)
+    parts = _build_account(settings, session, universe)
     account, fleet, catalog = parts.account, parts.fleet, parts.catalog
     home_id = account.research_planet_id
     runner = _build_runner(parts)
@@ -227,15 +233,22 @@ def _cancel_on_stop_signals(task: asyncio.Task[None]) -> None:
         signal.signal(number, on_signal)
 
 
+def _load_universe(settings: Settings) -> UniverseParams:
+    """Speeds of the universe (fetch with 10 s timeout, else cached); DataFileError if neither."""
+    cache_file = PATHS_DIR / settings.universe.label / SERVER_DATA_CACHE_NAME
+    return resolve_universe_params(settings.universe.host, cache_file, fetch_server_data)
+
+
 async def _run(settings: Settings) -> None:
     task = asyncio.current_task()
     if task is not None:
         _cancel_on_stop_signals(task)
+    universe = await asyncio.to_thread(_load_universe, settings)
     session = SessionManager(settings)
     try:
         await session.start()
         await session.ensure_session()
-        bot, api = _build_bot(settings, session)
+        bot, api = _build_bot(settings, session, universe)
         await _run_with_api(bot, api)
     finally:
         await session.close()
