@@ -5,29 +5,24 @@ ships, no probes), by construction: only the items named here are ever ordered.
 """
 
 import logging
-from dataclasses import dataclass
 from typing import Protocol
 
 from ogame_bot.domain.account import Account
 from ogame_bot.domain.allocation import (
     AllocationConfig,
-    max_find_total,
-    ship_capacity,
-    ships_to_cap,
     surplus,
-    target_capacity,
 )
+from ogame_bot.domain.cargo_cap import CargoCap, CargoPriority, cargo_priority
 from ogame_bot.domain.items import ShipType
 from ogame_bot.domain.path_runner import ExecutedOrder
 from ogame_bot.domain.planet import Planet
-from ogame_bot.domain.ship_keys import CARGO_KEYS, EXPLORER, FORBIDDEN_BUILD_KEYS, HYPERSPACE_TECH
+from ogame_bot.domain.ship_keys import CARGO_KEYS, EXPLORER, FORBIDDEN_BUILD_KEYS
 from ogame_bot.game.contracts import FleetStatus
 from ogame_bot.game.errors import GameActionError, GameError
-from ogame_bot.planner.contracts import Amounts, PlayerClass, QueueKind
+from ogame_bot.planner.contracts import Amounts, QueueKind
 from ogame_bot.planner.dispatch_heads import find_heads
 from ogame_bot.planner.next_step import PlanWorld, pending_steps
 from ogame_bot.planner.paths import is_auto
-from ogame_bot.planner.timeline import Job
 
 logger = logging.getLogger(__name__)
 
@@ -76,7 +71,7 @@ class CargoStandingOrder:
             self.priority = None
             return ()
         status = await self._status()
-        cap = _CargoCap.of(account, self._allocation, status)
+        cap = CargoCap.of(account, self._allocation, status)
         reserves = _reserves(account)
         orders: list[ExecutedOrder] = []
         explorers_ordered = 0
@@ -95,23 +90,10 @@ class CargoStandingOrder:
                 explorers_ordered += pathfinders.amount
             reserve = reserves.get(planet.id, Amounts())
             orders.extend(await self._spend(planet, stock, reserve, cap))
-        self.priority = _priority(self._allocation, cap, account)
+        self.priority = cargo_priority(
+            self._allocation, cap, any(_cargo_key(p) for p in account.planets.values())
+        )
         return tuple(orders)
-
-    def blocks(self, account: Account, job: Job) -> bool:
-        """True for a shipyard or nanite upgrade while cargo has priority: it would stop the
-        shipyard. A shipyard level a cargo ship still needs is let through, or the better cargo
-        ship could never be built; nothing else a cargo ship needs is a blocker."""
-        if self.priority is None or job.item not in SHIPYARD_BLOCKERS:
-            return False
-        planet = account.planet(job.planet_id)
-        needed = {
-            item
-            for key in CARGO_KEYS
-            if key in planet.ships
-            for item in planet.ships[key].missing_requirements()
-        }
-        return job.item not in needed
 
     async def _status(self) -> FleetStatus | None:
         try:
@@ -121,7 +103,7 @@ class CargoStandingOrder:
             return None
 
     async def _spend(
-        self, planet: Planet, stock: Amounts, reserve: Amounts, cap: "_CargoCap"
+        self, planet: Planet, stock: Amounts, reserve: Amounts, cap: "CargoCap"
     ) -> list[ExecutedOrder]:
         """Cargo up to the cap, then the sinks. Cargo spends the whole `stock` while it has
         priority (below the cap with `cargo_first`), else only what `reserve` leaves; the sinks
@@ -148,90 +130,6 @@ class CargoStandingOrder:
                 orders.append(order)
                 available = available - planet.ships[sink.key].cost(order.amount)
         return orders
-
-
-@dataclass(frozen=True)
-class CargoPriority:
-    """Cargo capacity owned or ordered, and the cap it is being built towards."""
-
-    owned: float
-    target: float
-
-
-def _priority(
-    config: AllocationConfig, cap: "_CargoCap", account: Account
-) -> "CargoPriority | None":
-    if (
-        not config.cargo_first
-        or not cap.known
-        or not any(_cargo_key(planet) for planet in account.planets.values())
-    ):
-        return None
-    if cap.owned >= cap.target:
-        return None
-    return CargoPriority(cap.owned, cap.target)
-
-
-class _CargoCap:
-    """The account-wide cargo saturation cap and the capacity owned or ordered so far."""
-
-    def __init__(self, target: float | None, owned: float, hyperspace_level: int) -> None:
-        self._target = target
-        self._capacity = owned
-        self._hyperspace = hyperspace_level
-
-    @classmethod
-    def of(
-        cls, account: Account, config: AllocationConfig, status: FleetStatus | None
-    ) -> "_CargoCap":
-        hyperspace = account.research.get(HYPERSPACE_TECH)
-        level = hyperspace.level if hyperspace is not None else 0
-        owned = sum(
-            ship.amount * ship_capacity(ship.spec.cargo, level)
-            for planet in account.planets.values()
-            for key, ship in planet.ships.items()
-            if key in CARGO_KEYS
-        )
-        if status is None:
-            return cls(None, owned, level)
-        slots = min(status.expeditions_max, status.fleets_max)
-        bonus = (
-            account.rules.universe.explorer_expedition_bonus
-            if account.player_class is PlayerClass.DISCOVERER
-            else 0.0
-        )
-        explorers = sum(
-            p.ships[EXPLORER].amount for p in account.planets.values() if EXPLORER in p.ships
-        )
-        find = max_find_total(config, account.rules.universe.economy_speed, bonus, explorers > 0)
-        return cls(target_capacity(slots, find, config.cargo_margin), owned, level)
-
-    @property
-    def owned(self) -> float:
-        return self._capacity
-
-    @property
-    def target(self) -> float:
-        return self._target or 0.0
-
-    @property
-    def known(self) -> bool:
-        """False when the slots could not be read, so there is no cap to build towards."""
-        return self._target is not None
-
-    def per_ship(self, planet: Planet, key: str) -> int:
-        """Cargo of one ship `key`, Hyperspace Technology included."""
-        return ship_capacity(planet.ships[key].spec.cargo, self._hyperspace)
-
-    def missing(self, per_ship: int) -> int:
-        """Whole ships of `per_ship` capacity that still fit under the cap."""
-        if self._target is None:
-            return 0
-        return ships_to_cap(self._capacity, self._target, per_ship)
-
-    def add_ordered(self, capacity: float) -> None:
-        """Count cargo ordered this tick, so the next planet does not order it again."""
-        self._capacity += capacity
 
 
 def _explorer_wanted(planet: Planet, explorers_ordered: int, status: FleetStatus | None) -> int:

@@ -110,7 +110,7 @@ def _build_account(
 
 
 def _build_runner(parts: _AccountParts, cargo: CargoStandingOrder) -> AccountRunner:
-    return AccountRunner(parts.account, parts.recorder, standing=[cargo], vetoes=[cargo])
+    return AccountRunner(parts.account, parts.recorder, standing=[cargo])
 
 
 def _build_bot(

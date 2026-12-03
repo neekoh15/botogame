@@ -7,7 +7,6 @@ import pytest
 
 from ogame_bot.domain.allocation import AllocationConfig
 from ogame_bot.domain.manifest import parse_allocation
-from ogame_bot.domain.path_runner import AccountRunner
 from ogame_bot.domain.standing import CargoStandingOrder
 from ogame_bot.game.contracts import FleetStatus, Resources
 from ogame_bot.planner.errors import DataFileError
@@ -32,12 +31,6 @@ CAP = dict(max_find_override=10_000, cargo_margin=0.0)
 class FakeFleet:
     async def fleet_status(self) -> FleetStatus:
         return FleetStatus(0, 4, 0, 3, {})
-
-
-class NullRecorder:
-    def record_done(self, ref) -> None: ...
-
-    def record_units(self, ref, built) -> None: ...
 
 
 def _run(account, **config):
@@ -90,32 +83,6 @@ def test_at_the_cap_cargo_first_behaves_like_off(make_real_account):
     orders, order = _run(account, cargo_first=True)
     assert orders == ()
     assert order.priority is None
-
-
-def test_cargo_first_holds_back_a_shipyard_upgrade_and_off_does_not(make_real_account):
-    def calls(cargo_first):
-        account, port = make_real_account(LARGE, RICH, planet_text=SHIPYARD_PATH)
-        order = CargoStandingOrder(FakeFleet(), AllocationConfig(**CAP, cargo_first=cargo_first))
-        runner = AccountRunner(account, NullRecorder(), standing=[order], vetoes=[order])
-        asyncio.run(runner.advance(0.0))
-        return [c for c in port.calls if c[0] == "build_building"]
-
-    assert calls(cargo_first=True) == []
-    assert calls(cargo_first=False) == [("build_building", "shipyard", 1)]
-
-
-def test_a_shipyard_level_the_better_cargo_ship_needs_is_not_held_back(make_real_account):
-    levels = {
-        "roboticsFactory": 2,
-        "shipyard": 3,
-        "combustionDriveTechnology": 6,
-        **ASTRO,
-    }  # large needs shipyard 4
-    account, port = make_real_account(levels, RICH, planet_text=SHIPYARD_PATH)
-    order = CargoStandingOrder(FakeFleet(), AllocationConfig(**CAP, cargo_first=True))
-    runner = AccountRunner(account, NullRecorder(), standing=[order], vetoes=[order])
-    asyncio.run(runner.advance(0.0))
-    assert ("build_building", "shipyard", 1) in port.calls
 
 
 def test_cargo_first_config_is_a_bool_defaulting_to_false():
