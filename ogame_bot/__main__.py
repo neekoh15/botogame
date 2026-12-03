@@ -10,6 +10,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from ogame_bot.auto_wiring import wire_auto_rules
 from ogame_bot.bot_loop import BotLoop, queue_ends
 from ogame_bot.config import DEBUG_API_DISABLED, ConfigError, Settings, load_settings
 from ogame_bot.defense.live import DumpFile, LiveEventSource
@@ -21,6 +22,7 @@ from ogame_bot.domain.factory import AccountWiring, load_account, load_checked_a
 from ogame_bot.domain.income import NullIncome
 from ogame_bot.domain.live_fleet import LiveFleetPort
 from ogame_bot.domain.live_port import LiveGamePort
+from ogame_bot.domain.manifest import load_auto_config
 from ogame_bot.domain.path_runner import AccountRunner
 from ogame_bot.domain.progress_store import JsonProgressRecorder, progress_file_for
 from ogame_bot.domain.standing import ASTROPHYSICS, CargoStandingOrder
@@ -37,6 +39,7 @@ from ogame_bot.metrics.ledger import ExpeditionLedger
 from ogame_bot.metrics.recorder import MetricsRecorder
 from ogame_bot.metrics.store import DailyFileWriter, JsonlWriter, JsonStateStore
 from ogame_bot.planner.contracts import GameRules, UniverseParams
+from ogame_bot.planner.errors import DataFileError
 from ogame_bot.planner.files.formulas_file import DEFAULT_FORMULAS_PATH, load_rules
 from ogame_bot.reload_policy import EXIT_FATAL, EXIT_LOCKED
 from ogame_bot.reload_process import launch_bot, make_change_detector
@@ -79,6 +82,7 @@ def _build_bot(settings: Settings, session: SessionManager) -> tuple[BotLoop, "D
     )
     manifest_file = PATHS_DIR / settings.universe.label / MANIFEST_FILE_NAME
     account = load_account(manifest_file, wiring)
+    wire_auto_rules(account, load_auto_config(manifest_file), rules)
     recorder = JsonProgressRecorder(progress_file_for(manifest_file))
     recorder.restore_into(account)
     home_id = account.research_planet_id
@@ -263,6 +267,7 @@ def main(argv: list[str] | None = None) -> int:
         log.info("Detenido por el usuario")
     except (
         ConfigError,
+        DataFileError,
         NotAuthenticatedError,
         AccountNotFoundError,
         WrongUniverseError,

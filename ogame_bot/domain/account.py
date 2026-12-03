@@ -207,7 +207,10 @@ class Account:
             return self.auto_planner.plan(inputs)
         except Exception as exc:  # the auto rules must not stop the TOML paths
             logger.warning(
-                "auto planner failed, using the TOML paths: %s: %s", type(exc).__name__, exc
+                "auto planner failed, using the TOML paths: %s: %s",
+                type(exc).__name__,
+                exc,
+                exc_info=logger.isEnabledFor(logging.DEBUG),
             )
             return None
 
