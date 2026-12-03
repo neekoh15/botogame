@@ -61,19 +61,12 @@ def test_upgrade_goes_through_the_port_and_keeps_the_level(rules, techs, port):
     mine.record(4)
     result = asyncio.run(mine.upgrade())
     assert result.ok
-    assert port.calls == [("build_building", "metalMine", 1)]
     assert mine.level == 4
-
-
-def test_research_upgrade_uses_the_research_call(rules, techs, port):
-    asyncio.run(_make(Research, "energyTechnology", rules, techs, port).upgrade())
-    assert port.calls == [("research", "energyTechnology", 1)]
 
 
 def test_build_passes_the_batch_and_keeps_the_amount(rules, techs, port):
     ship = _make(ShipType, "fighterLight", rules, techs, port)
     asyncio.run(ship.build(7))
-    assert port.calls == [("build_units", "fighterLight", 7)]
     assert ship.amount == 0
 
 

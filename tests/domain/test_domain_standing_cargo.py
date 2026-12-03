@@ -109,3 +109,16 @@ def test_pathfinders_are_capped_by_the_stock_and_cargo_gets_the_rest(make_real_a
     orders = _run(account, _fleet(expeditions_max=5, fleets_max=5))
     # 2 explorers affordable (< 5 wanted); left 4000 metal, 10000 crystal -> 2 small cargo
     assert [(o.item, o.amount) for o in orders] == [("explorer", 2), ("transporterSmall", 2)]
+
+
+def test_no_cargo_order_when_neither_cargo_ship_is_unlocked(make_real_account):
+    account, port = make_real_account({"shipyard": 1, **ASTRO}, RICH)
+    assert _run(account) == ()
+    assert port.calls == []
+
+
+def test_pathfinder_top_up_only_on_the_planet_the_fleet_status_reads(make_real_account):
+    levels = {**EXPLORER_UNLOCKED, **ASTRO, "combustionDriveTechnology": 2}
+    account, _ = make_real_account(levels, RICH)
+    account.research_planet_id = 99  # planet 1 is not the home planet
+    assert [o.item for o in _run(account)] == ["transporterSmall"]

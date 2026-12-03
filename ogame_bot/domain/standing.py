@@ -11,6 +11,7 @@ from ogame_bot.domain.account import Account
 from ogame_bot.domain.items import ShipType
 from ogame_bot.domain.path_runner import ExecutedOrder
 from ogame_bot.domain.planet import Planet
+from ogame_bot.domain.ship_keys import CARGO_KEYS, EXPLORER
 from ogame_bot.game.contracts import FleetStatus
 from ogame_bot.game.errors import GameActionError, GameError
 from ogame_bot.planner.contracts import Amounts, QueueKind
@@ -18,9 +19,6 @@ from ogame_bot.planner.contracts import Amounts, QueueKind
 logger = logging.getLogger(__name__)
 
 ASTROPHYSICS = "astrophysicsTechnology"
-EXPLORER = "explorer"
-CARGO_LARGE = "transporterLarge"
-CARGO_SMALL = "transporterSmall"
 SHIPYARD_BLOCKERS = frozenset({"shipyard", "naniteFactory"})
 """Buildings whose upgrade stops the shipyard."""
 _EPSILON = 1e-6
@@ -38,9 +36,9 @@ class CargoStandingOrder:
     """Per planet, once Astrophysics >= 1 and the shipyard is free: top up pathfinders to the
     expedition slots, then build as many cargo ships as the remaining stock affords.
 
-    Slots come from `fleet` (account-wide); the docked pathfinders are the planet's own count
-    from the last refresh, and pathfinders ordered earlier in the same tick are subtracted so
-    two planets never both fill the same slot.
+    Slots come from `fleet`, which reads the research (home) planet: only that planet tops up
+    pathfinders, from its own docked count and the in-flight expeditions. Other planets build
+    cargo only.
     """
 
     def __init__(self, fleet: FleetStatusSource) -> None:
@@ -57,13 +55,16 @@ class CargoStandingOrder:
             if not _shipyard_free(planet):
                 continue
             stock = planet.stock
-            wanted = await self._explorer_wanted(planet, explorers_ordered)
+            wanted = 0
+            if planet.id == account.research_planet_id:  # the planet `fleet` reads
+                wanted = await self._explorer_wanted(planet, explorers_ordered)
             pathfinders = await _place(planet, EXPLORER, wanted, stock)
             if pathfinders is not None:
                 orders.append(pathfinders)
                 stock = stock - planet.ships[EXPLORER].cost(pathfinders.amount)
                 explorers_ordered += pathfinders.amount
-            cargo = await _place(planet, _cargo_key(planet), None, stock)
+            cargo_key = _cargo_key(planet)
+            cargo = await _place(planet, cargo_key, None, stock) if cargo_key else None
             if cargo is not None:
                 orders.append(cargo)
         return tuple(orders)
@@ -85,9 +86,13 @@ def _shipyard_free(planet: Planet) -> bool:
     return not planet.busy(QueueKind.SHIPYARD) and planet.building_item() not in SHIPYARD_BLOCKERS
 
 
-def _cargo_key(planet: Planet) -> str:
-    large = planet.ships.get(CARGO_LARGE)
-    return CARGO_LARGE if large is not None and large.requirements_met() else CARGO_SMALL
+def _cargo_key(planet: Planet) -> str | None:
+    """The best cargo ship whose requirements are met, or None."""
+    for key in CARGO_KEYS:
+        ship = planet.ships.get(key)
+        if ship is not None and ship.requirements_met():
+            return key
+    return None
 
 
 def _affordable(ship: ShipType, stock: Amounts) -> int:
