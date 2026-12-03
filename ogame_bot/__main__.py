@@ -10,6 +10,7 @@ from pathlib import Path
 
 from ogame_bot.bot_loop import BotLoop, queue_ends
 from ogame_bot.config import ConfigError, Settings, load_settings
+from ogame_bot.domain.account import Account
 from ogame_bot.domain.expeditions import ExpeditionDispatcher, ExpeditionPolicy
 from ogame_bot.domain.factory import AccountWiring, load_account, load_checked_allocation
 from ogame_bot.domain.income import NullIncome
@@ -17,7 +18,7 @@ from ogame_bot.domain.live_fleet import LiveFleetPort
 from ogame_bot.domain.live_port import LiveGamePort
 from ogame_bot.domain.path_runner import AccountRunner
 from ogame_bot.domain.progress_store import JsonProgressRecorder, progress_file_for
-from ogame_bot.domain.standing import CargoStandingOrder
+from ogame_bot.domain.standing import ASTROPHYSICS, CargoStandingOrder
 from ogame_bot.game.catalog import load_catalog
 from ogame_bot.game.client import PageGameClient
 from ogame_bot.game.contracts import Catalog
@@ -72,10 +73,20 @@ def _build_bot(settings: Settings, session: SessionManager) -> BotLoop:
     allocation = load_checked_allocation(manifest_file, wiring)
     runner = AccountRunner(account, recorder, standing=[CargoStandingOrder(fleet, allocation)])
     dispatcher = ExpeditionDispatcher(
-        fleet, ExpeditionPolicy(), account.planet(home_id).coords, catalog
+        fleet,
+        ExpeditionPolicy(),
+        account.planet(home_id).coords,
+        catalog,
+        astrophysics_level=lambda: _research_level(account, ASTROPHYSICS),
     )
     metrics = _build_metrics(settings, client, catalog, rules, home_id)
     return BotLoop(runner, dispatcher, session, lambda: queue_ends(account), metrics=metrics)
+
+
+def _research_level(account: Account, key: str) -> int:
+    """Account research level of `key`; 0 before the first refresh or when never researched."""
+    research = account.research.get(key)
+    return research.level if research is not None else 0
 
 
 def _build_metrics(
