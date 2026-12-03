@@ -208,8 +208,9 @@ class ExpeditionDispatcher:
     async def advance(self) -> tuple[SentExpedition, ...]:
         """Plan from the current status and send each plan in order.
 
-        Sends nothing without Astrophysics (when `astrophysics_level` is given), without expedition slots or while backing off a refusal. Stops this tick
-        at the first refusal or game error, and returns what was already sent.
+        Sends nothing without Astrophysics (when `astrophysics_level` is given), without
+        expedition slots or while backing off a refusal. Stops this tick at the first refusal or
+        game error, and returns what was already sent.
         """
         if self._astrophysics_level is not None and self._astrophysics_level() <= 0:
             return ()  # the game refuses expeditions without Astrophysics, whatever the slots say
