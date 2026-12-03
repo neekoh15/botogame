@@ -19,6 +19,7 @@ from ogame_bot.planner.contracts import (
     QueueKind,
     levels_of,
 )
+from ogame_bot.planner.formulas.energy import energy_produced
 from ogame_bot.planner.protocols import IncomeSource
 
 if TYPE_CHECKING:
@@ -128,6 +129,9 @@ class Planet:
             rate=self.rate if self.rate is not None else Amounts(),
             energy=self.energy,
             max_temperature=self.params.max_temperature,
+            energy_produced=energy_produced(
+                self.account.rules, self.levels(), self.params.max_temperature
+            ),
         )
 
     def state(self) -> PlanetState:

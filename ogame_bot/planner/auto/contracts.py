@@ -65,12 +65,14 @@ class AutoConfig:
 @dataclass(frozen=True)
 class PlanetEconomy:
     """What a planet holds live: storage capacity and income per second per resource, the
-    energy balance, and the planet's maximum temperature."""
+    energy balance, the planet's maximum temperature and, when known, the energy per hour
+    it produces from every source (None: only the solar plant is counted)."""
 
     capacity: Amounts
     rate: Amounts
     energy: int
     max_temperature: int
+    energy_produced: int | None = None
 
 
 class AutoReason(StrEnum):
