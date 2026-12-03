@@ -58,3 +58,39 @@ def test_a_game_error_stops_the_tick_and_keeps_what_was_sent() -> None:
     port, sent = _dispatch([ActionResult(ok=True), GameActionError("bash limit")])
     assert len(port.sent) == 2
     assert len(sent) == 1
+
+
+def _dispatcher(status: FleetStatus, results: list[ActionResult | Exception], now: list[float]):
+    port = FakePort(status, results)
+    return port, ExpeditionDispatcher(port, ExpeditionPolicy(), HOME, CATALOG, lambda: now[0])
+
+
+def test_no_expedition_slots_means_no_send() -> None:
+    port, dispatcher = _dispatcher(FleetStatus(0, 10, 0, 0, {LARGE: 2}), [], [0.0])
+    assert asyncio.run(dispatcher.advance()) == ()
+    assert port.sent == []
+
+
+def test_a_refusal_is_not_retried_until_the_backoff_passes() -> None:
+    now = [0.0]
+    refused = ActionResult(ok=False, message="research Astrophysics")
+    port, dispatcher = _dispatcher(
+        FleetStatus(0, 10, 0, 1, {LARGE: 2}), [refused, ActionResult(ok=True)], now
+    )
+    asyncio.run(dispatcher.advance())
+    now[0] = 599.0
+    asyncio.run(dispatcher.advance())
+    assert len(port.sent) == 1
+    now[0] = 601.0
+    assert len(asyncio.run(dispatcher.advance())) == 1
+    assert len(port.sent) == 2
+
+
+def test_a_status_change_ends_the_backoff() -> None:
+    port, dispatcher = _dispatcher(
+        FleetStatus(0, 10, 0, 1, {LARGE: 2}), [ActionResult(ok=False), ActionResult(ok=True)], [0.0]
+    )
+    asyncio.run(dispatcher.advance())
+    port._status = FleetStatus(0, 10, 0, 1, {LARGE: 5})
+    asyncio.run(dispatcher.advance())
+    assert len(port.sent) == 2
