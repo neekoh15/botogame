@@ -198,6 +198,6 @@ async def recall_fleet(
     client: GameClient, fleet_id: int, *, planet_id: int | None = None
 ) -> ActionResult:
     """Recall a fleet in flight (`endpoints.RECALL_FLEET`); `fleet_id` comes from
-    `state.get_fleet_events` (`FleetEvent.fleet_id`)."""
+    `events.get_event_snapshot` (`FleetEvent.fleet_id`)."""
     raw = await post_endpoint(client, RECALL_FLEET, {FIELD_FLEET_ID: fleet_id}, planet_id=planet_id)
     return to_result(raw)

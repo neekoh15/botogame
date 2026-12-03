@@ -5,20 +5,16 @@ technologies are resolved) and an optional `planet_id` (None = the selected plan
 """
 
 import logging
-import re
 from typing import Any
 
 from ogame_bot.game import endpoints
 from ogame_bot.game._dom import Node, parse_html
 from ogame_bot.game.contracts import (
     Catalog,
-    Coords,
     Cost,
     EventCounts,
-    FleetEvent,
     GameClient,
     GameError,
-    Mission,
     Resources,
     Tech,
     TechCategory,
@@ -35,8 +31,6 @@ _STATUS_BY_MARKUP = {
     "off": TechStatus.REQUIREMENTS_NOT_MET,
     "active": TechStatus.IN_PROGRESS,
 }
-_COORDS_RE = re.compile(r"(\d+):(\d+):(\d+)")
-_TRAILING_NUMBER_RE = re.compile(r"(\d+)$")
 _COST_RESOURCES = ("metal", "crystal", "deuterium", "energy")
 
 
@@ -103,53 +97,6 @@ def _max_buildable(root: Node) -> int:
         if node.attrs.get("id") == "build_amount":
             return 0 if "disabled" in node.attrs else node.int_attr("max") or 0
     return 0
-
-
-def parse_fleet_events(html: str) -> list[FleetEvent]:
-    """Fleet movements of the event list HTML. UNVERIFIED against a live non-empty list.
-
-    Rows are `tr.eventFleet` carrying `id` (ends in the fleet id), `data-mission-type`,
-    `data-return-flight` and `data-arrival-time`; origin/target are the coordinates in
-    `.coordsOrigin` / `.destCoords`; a `hostile` class anywhere in the row marks a hostile fleet.
-    Rows whose id, mission number or arrival time cannot be read are skipped.
-    """
-    events = [_parse_event_row(row) for row in parse_html(html).find_all("tr", "eventFleet")]
-    return [event for event in events if event is not None]
-
-
-def _parse_event_row(row: Node) -> FleetEvent | None:
-    id_match = _TRAILING_NUMBER_RE.search(row.attrs.get("id") or "")
-    arrival = row.int_attr("data-arrival-time")
-    mission_number = row.int_attr("data-mission-type")
-    if id_match is None or arrival is None or mission_number is None:
-        return None
-    return FleetEvent(
-        fleet_id=int(id_match.group(1)),
-        mission=_mission_or_none(mission_number),
-        origin=_coords_in(row, "coordsOrigin"),
-        target=_coords_in(row, "destCoords"),
-        arrival=arrival,
-        is_return=row.attrs.get("data-return-flight") == "true",
-        hostile=any("hostile" in n.classes for n in row.walk()),
-    )
-
-
-def _mission_or_none(number: int) -> Mission | None:
-    try:
-        return Mission(number)
-    except ValueError:
-        return None
-
-
-def _coords_in(row: Node, css_class: str) -> Coords | None:
-    for cell in row.walk():
-        match = _COORDS_RE.search(cell.all_text()) if css_class in cell.classes else None
-        if match:
-            try:
-                return Coords(*(int(g) for g in match.groups()))
-            except ValueError:
-                return None
-    return None
 
 
 # --- readers
@@ -221,20 +168,6 @@ async def get_event_counts(client: GameClient) -> EventCounts:
         neutral=int(data.get("neutral", 0)),
         friendly=int(data.get("friendly", 0)),
     )
-
-
-async def get_fleet_events(client: GameClient) -> list[FleetEvent]:
-    """Fleet movements from `endpoints.CATCH_EVENTS` (`content.eventlist` HTML), own and foreign.
-
-    Rows with an unparseable fleet id are skipped. Source of the ids `fleet.recall_fleet` takes.
-    """
-    ep = endpoints.CATCH_EVENTS
-    data = await client.get_json(ep.page, ep.component, ep.action, ep.query())
-    html = _content_html(data, "eventlist")
-    if html is None:
-        logger.warning("unexpected %s/%s response: no content.eventlist", ep.component, ep.action)
-        return []
-    return parse_fleet_events(html)
 
 
 def _content_html(data: dict[str, Any], key: str) -> str | None:
