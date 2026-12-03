@@ -24,7 +24,8 @@ class QueueEntry:
     set, waiting for resources when `missing` is set, and otherwise `text` says what it does or
     why it does nothing.
 
-    `rate` is the paying planet's income per second (None until it is estimated).
+    `rate` is the paying planet's income per second (None until it is estimated). `reason` is why
+    an auto step exists ("" for a path step); it is shown next to the item.
     """
 
     label: str
@@ -33,12 +34,13 @@ class QueueEntry:
     missing: Amounts | None = None
     rate: Amounts | None = None
     text: str = ""
+    reason: str = ""
 
     def key(self) -> tuple[object, ...]:
         """What identifies this entry's state; time and ETA left out so they never count as a
         change. A missing resource that gets covered does."""
         short = tuple(name for name, _ in _short(self.missing))
-        return (self.label, self.item, self.finishes_at is not None, short, self.text)
+        return (self.label, self.item, self.finishes_at is not None, short, self.text, self.reason)
 
 
 def _short(missing: Amounts | None) -> list[tuple[str, float]]:
@@ -80,12 +82,13 @@ def _clock(epoch: float) -> str:
 
 def format_entry(entry: QueueEntry) -> str:
     """`Label -> ...`: running (item, level, end time), waiting (missing amounts, ETA) or text."""
+    why = f"{entry.reason}; " if entry.reason else ""
     if entry.finishes_at is not None:
-        return f"{entry.label} -> {entry.item} (en curso, termina {_clock(entry.finishes_at)})"
+        return f"{entry.label} -> {entry.item} ({why}en curso, termina {_clock(entry.finishes_at)})"
     if entry.missing is not None:
         short = ", ".join(f"{_number(amount)} {name}" for name, amount in _short(entry.missing))
         eta = _eta(entry.missing, entry.rate)
-        return f"{entry.label} -> {entry.item} (faltan {short}, {eta})"
+        return f"{entry.label} -> {entry.item} ({why}faltan {short}, {eta})"
     return f"{entry.label} -> {entry.text}"
 
 
