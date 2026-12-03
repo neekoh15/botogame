@@ -10,6 +10,7 @@ from ogame_bot.domain.standing import CargoStandingOrder
 from ogame_bot.game.contracts import FleetStatus, Resources
 from ogame_bot.game.errors import GameError
 from ogame_bot.planner.contracts import QueuedJob, QueueKind
+from ogame_bot.planner.formulas.costs import cost_at
 
 UNLOCKED = {"shipyard": 4, "combustionDriveTechnology": 2, "impulseDriveTechnology": 3}
 ASTRO = {"astrophysicsTechnology": 1}
@@ -73,14 +74,30 @@ def test_building_head_of_the_planet_reserves_too(make_real_account):
     assert _built(_run(account), "transporterSmall") == 0
 
 
-def test_a_head_already_in_its_queue_reserves_nothing(make_real_account):
-    stock = Resources(1_000_000, 3000, 1_000_000)  # the next energy level costs 1600 crystal
-    energy = {"energyTechnology": 1}
-    account, _ = _account(make_real_account, stock, energy, research_text=RESEARCH_PATH)
-    assert _built(_run(account), "transporterSmall") == 0
-    account, port = _account(make_real_account, stock, energy, research_text=RESEARCH_PATH)
+def _running_energy(make_real_account, crystal, research_text):
+    """Energy at level 1 with level 2 running in the research queue."""
+    stock = Resources(1_000_000, crystal, 1_000_000)
+    account, port = _account(
+        make_real_account, stock, {"energyTechnology": 1}, research_text=research_text
+    )
     port.queued = (QueuedJob(QueueKind.RESEARCH, 1, "energyTechnology", 2, 60.0),)
     asyncio.run(account.refresh())
+    return account
+
+
+@pytest.mark.parametrize(("crystal_above_reserve", "ships"), [(1999, 0), (2000, 1)])
+def test_a_running_head_reserves_the_cost_of_the_following_step(
+    make_real_account, real_rules, crystal_above_reserve, ships
+):
+    following = cost_at(real_rules.spec("energyTechnology"), 3)  # level 2 is running
+    crystal = int(following.crystal) + crystal_above_reserve
+    account = _running_energy(make_real_account, crystal, RESEARCH_PATH)
+    assert _built(_run(account), "transporterSmall") == ships
+
+
+def test_a_running_head_with_no_following_step_reserves_nothing(make_real_account):
+    last_level = RESEARCH_PATH.replace("target = 5", "target = 2")
+    account = _running_energy(make_real_account, 3000, last_level)
     assert _built(_run(account), "transporterSmall") == 1
 
 

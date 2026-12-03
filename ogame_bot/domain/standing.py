@@ -22,8 +22,10 @@ from ogame_bot.domain.planet import Planet
 from ogame_bot.domain.ship_keys import CARGO_KEYS, EXPLORER, FORBIDDEN_BUILD_KEYS, HYPERSPACE_TECH
 from ogame_bot.game.contracts import FleetStatus
 from ogame_bot.game.errors import GameActionError, GameError
-from ogame_bot.planner.contracts import Amounts, PlayerClass, QueueKind
-from ogame_bot.planner.dispatch_heads import Head, find_heads
+from ogame_bot.planner.contracts import Amounts, PlayerClass, QueueKind, StepRef
+from ogame_bot.planner.dispatch_heads import Head, find_heads, levels_for
+from ogame_bot.planner.formulas.costs import cost_at
+from ogame_bot.planner.paths import Path
 
 logger = logging.getLogger(__name__)
 
@@ -47,8 +49,9 @@ class CargoStandingOrder:
     shipyard sinks.
 
     Pathfinders come first and take what they need. Of what is left, the cost of the next
-    unstarted research step and of this planet's next unstarted building step is kept back
-    (the reserve); cargo and sinks spend the rest. Cargo stops once the account's docked cargo
+    research step still to start and of this planet's next building step still to start (the
+    one after the job now running, if any) is kept back (the reserve); cargo and sinks spend
+    the rest. Cargo stops once the account's docked cargo
     capacity reaches expedition slots x max find x (1 + margin); only then do the sinks run,
     in list order, each up to its target amount on that planet.
 
@@ -69,7 +72,7 @@ class CargoStandingOrder:
             return ()
         status = await self._status()
         cap = _CargoCap.of(account, self._allocation, status)
-        heads = _unstarted_heads(account)
+        reserves = _reserves(account)
         orders: list[ExecutedOrder] = []
         explorers_ordered = 0
         for planet in account.planets.values():
@@ -84,7 +87,7 @@ class CargoStandingOrder:
                 orders.append(pathfinders)
                 stock = stock - planet.ships[EXPLORER].cost(pathfinders.amount)
                 explorers_ordered += pathfinders.amount
-            available = surplus(stock, _reserve(account, planet, heads))
+            available = surplus(stock, reserves.get(planet.id, Amounts()))
             orders.extend(await self._spend(planet, available, cap))
         return tuple(orders)
 
@@ -147,7 +150,10 @@ class _CargoCap:
             if account.player_class is PlayerClass.DISCOVERER
             else 0.0
         )
-        find = max_find_total(config, account.rules.universe.economy_speed, bonus)
+        explorers = sum(
+            p.ships[EXPLORER].amount for p in account.planets.values() if EXPLORER in p.ships
+        )
+        find = max_find_total(config, account.rules.universe.economy_speed, bonus, explorers > 0)
         return cls(target_capacity(slots, find, config.cargo_margin), owned, level)
 
     @property
@@ -178,34 +184,44 @@ def _explorer_wanted(planet: Planet, explorers_ordered: int, status: FleetStatus
     return slots - (explorer.amount + status.expeditions_used + explorers_ordered)
 
 
-def _unstarted_heads(account: Account) -> list[Head]:
-    """The research and building queue heads whose job is not already in its queue."""
+def _reserves(account: Account) -> dict[int, Amounts]:
+    """What the paths still have to pay, by paying planet: for the research queue and each
+    planet's building queue, the cost of the first step still to start. While a job runs,
+    that is the step after it, so the resources are there when the queue frees."""
     if account.research_path is None or account.research_planet_id not in account.planets:
-        return []
-    heads = find_heads(account.path_set(), account.progress(), account.world_view())
-    return [h for h in heads if h.step.queue is not QueueKind.SHIPYARD and not _running(account, h)]
-
-
-def _running(account: Account, head: Head) -> bool:
-    jobs = account.planet(head.planet_id).queued_jobs()
-    return any(j.queue is head.step.queue and j.item == head.step.item for j in jobs)
-
-
-def _reserve(account: Account, planet: Planet, heads: list[Head]) -> Amounts:
-    """What the paths still have to pay `planet`: the next research step if `planet` runs
-    research, plus its own next building step."""
-    reserve = Amounts()
-    for head in heads:
-        if head.planet_id != planet.id:
+        return {}
+    progress, view = account.progress(), account.world_view()
+    reserves: dict[int, Amounts] = {}
+    for head in find_heads(account.path_set(), progress, view):
+        if head.step.queue is QueueKind.SHIPYARD:
             continue
-        item = (
-            account.research.get(head.step.item)
-            if head.step.queue is QueueKind.RESEARCH
-            else planet.buildings.get(head.step.item)
-        )
-        if item is not None:
-            reserve = reserve + item.next_cost()
-    return reserve
+        cost = _next_to_start_cost(account, head, progress.done, levels_for(view, head.planet_id))
+        if cost is not None:
+            reserves[head.planet_id] = reserves.get(head.planet_id, Amounts()) + cost
+    return reserves
+
+
+def _next_to_start_cost(
+    account: Account, head: Head, done: frozenset[StepRef], levels: dict[str, int]
+) -> Amounts | None:
+    """Cost of the first step from `head` on (same queue) that is neither done nor reached once
+    the job running in that queue finishes; None when the path has none left."""
+    queue = head.step.queue
+    for job in account.planet(head.planet_id).queued_jobs():
+        if job.queue is queue and job.item == head.step.item:
+            levels[job.item] = job.level_or_amount
+    path = _path_of(account, head)
+    for step in path.steps[head.index :]:
+        level = levels.get(step.item, 0)
+        if step.queue is queue and StepRef(path.scope, step.id) not in done and level < step.target:
+            return cost_at(account.rules.spec(step.item), level + 1)
+    return None
+
+
+def _path_of(account: Account, head: Head) -> Path:
+    if head.step.queue is QueueKind.RESEARCH:
+        return account.path_set().research
+    return account.path_set().planets[head.planet_id]
 
 
 def _shipyard_free(planet: Planet) -> bool:

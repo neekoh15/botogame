@@ -12,7 +12,7 @@ DEFAULT_CARGO_MARGIN: Final = 0.1
 CARGO_HYPERSPACE_BONUS: Final = 0.05
 """Extra cargo per Hyperspace Technology level, as a fraction of the base (serverData: 5 %)."""
 PATHFINDER_FIND_FACTOR: Final = 2
-"""Expedition finds double when at least one pathfinder flies; the bot always sends some."""
+"""Expedition finds double when at least one pathfinder is in the fleet."""
 CRYSTAL_DIVISOR: Final = 2
 DEUTERIUM_DIVISOR: Final = 3
 _EPSILON = 1e-6
@@ -62,13 +62,17 @@ def base_cap(top_score: int) -> int:
     return _TOP_BASE_CAP
 
 
-def max_find_total(config: AllocationConfig, economy_speed: float, class_bonus: float) -> float:
+def max_find_total(
+    config: AllocationConfig, economy_speed: float, class_bonus: float, has_pathfinder: bool
+) -> float:
     """Metal-equivalent of the biggest find of one expedition: metal + crystal + deuterium
-    (crystal is metal/2, deuterium metal/3). `class_bonus` is 0.5 for a Discoverer, else 0."""
+    (crystal is metal/2, deuterium metal/3). `class_bonus` is 0.5 for a Discoverer, else 0;
+    `has_pathfinder` doubles the computed find (an override is taken as it is)."""
     metal = config.max_find_override
     if metal is None:
         metal = base_cap(config.top_score) * economy_speed * (1 + class_bonus)
-        metal *= PATHFINDER_FIND_FACTOR
+        if has_pathfinder:
+            metal *= PATHFINDER_FIND_FACTOR
     return metal * (1 + 1 / CRYSTAL_DIVISOR + 1 / DEUTERIUM_DIVISOR)
 
 
