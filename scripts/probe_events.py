@@ -13,6 +13,7 @@ import logging
 import time
 from pathlib import Path
 
+from ogame_bot.chrome_launcher import cdp_is_listening
 from ogame_bot.config import load_settings
 from ogame_bot.game import endpoints
 from ogame_bot.game.client import PageGameClient
@@ -48,6 +49,9 @@ def _print_snapshot(snapshot: EventSnapshot) -> None:
 
 async def main() -> int:
     settings = load_settings()
+    if not cdp_is_listening(settings.cdp_port):
+        print("El Chrome del bot no esta abierto: inicia el bot primero (el probe no lo lanza).")
+        return 1
     session = SessionManager(settings)
     await session.start()
     try:
