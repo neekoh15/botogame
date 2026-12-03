@@ -7,8 +7,9 @@ from typing import Protocol
 
 from ogame_bot.domain.account import Account
 from ogame_bot.domain.items import Item, LeveledItem, UnitItem
+from ogame_bot.domain.order_guard import GuardKey, InFlightGuard
 from ogame_bot.domain.queue_status import QueueStatus, observe_queues
-from ogame_bot.domain.session_errors import SESSION_ERRORS, short_message
+from ogame_bot.domain.session_errors import MAX_MESSAGE_CHARS, SESSION_ERRORS, short_message
 from ogame_bot.game.contracts import ActionResult
 from ogame_bot.game.errors import GameActionError
 from ogame_bot.planner.contracts import ItemKey, Job, PathSet, QueueKind, StepRef
@@ -88,6 +89,7 @@ class AccountRunner:
         self.account = account
         self.recorder = recorder
         self.standing = tuple(standing)
+        self._in_flight = InFlightGuard()
 
     async def advance(self, now: float) -> TickResult:
         """Run one tick at `now`; return the standing orders and path jobs the game accepted."""
@@ -110,7 +112,7 @@ class AccountRunner:
         paths = self.account.path_set()
         view = self.account.world_view()
         jobs = next_jobs(self.account.rules, paths, self.account.progress(), view)
-        accepted = await self._execute(jobs, paths)
+        accepted = await self._execute(jobs, paths, now)
         return TickResult(tuple(standing), accepted, self._queue_states(paths, view, accepted))
 
     def _queue_states(
@@ -124,7 +126,7 @@ class AccountRunner:
             logger.exception("could not classify the queues")
             return ()
 
-    async def _execute(self, jobs: Sequence[Job], paths: PathSet) -> tuple[Job, ...]:
+    async def _execute(self, jobs: Sequence[Job], paths: PathSet, now: float) -> tuple[Job, ...]:
         accepted: list[Job] = []
         stopped: set[_QueueId] = set()
         for job in jobs:
@@ -132,13 +134,32 @@ class AccountRunner:
             queue_id = (job.planet_id, step.queue)
             if queue_id in stopped:
                 continue
-            if await self._try(job, step.target):
+            if self._awaiting_level(job, now):
+                continue
+            if await self._try(job, step.target, now):
                 accepted.append(job)
             else:
                 stopped.add(queue_id)
         return tuple(accepted)
 
-    async def _try(self, job: Job, target: int) -> bool:
+    def _awaiting_level(self, job: Job, now: float) -> bool:
+        """True if an order already accepted for this item has not shown in its level yet."""
+        try:
+            item = self._item_of(job)
+        except KeyError:
+            return False
+        if not isinstance(item, LeveledItem):
+            return False
+        if not self._in_flight.blocks(self._guard_key(job), item.level, now):
+            return False
+        logger.info("%s: skipped, an accepted order has not shown in the level yet", job.item)
+        return True
+
+    def _guard_key(self, job: Job) -> GuardKey:
+        planet_id = None if job.ref.path_id == RESEARCH_SCOPE else job.planet_id
+        return (planet_id, job.item)
+
+    async def _try(self, job: Job, target: int, now: float) -> bool:
         """Send `job` to the game; True if accepted (and recorded). Refusals are logged."""
         what = f"{job.item} {job.level_or_amount} on planet {job.planet_id}"
         try:
@@ -148,9 +169,13 @@ class AccountRunner:
             logger.warning("%s: error: %s", what, exc)
             return False
         if not result.ok:
-            logger.warning("%s: refused: %s", what, result.message)
+            logger.warning("%s: refused: %s", what, _clip(result.message))
             return False
-        logger.info("%s: accepted", what)
+        logger.info("%s: accepted: %s", what, _clip(result.message))
+        if isinstance(item, LeveledItem):
+            self._in_flight.remember(
+                self._guard_key(job), job.level_or_amount, now, item.next_duration()
+            )
         try:
             self._record(job, target, isinstance(item, UnitItem))
         except OSError as exc:
@@ -169,6 +194,11 @@ class AccountRunner:
         elif job.level_or_amount >= target:
             self.account.mark_done(job.ref)
             self.recorder.record_done(job.ref)
+
+
+def _clip(message: str) -> str:
+    """First line of the game's message, cut to `MAX_MESSAGE_CHARS`."""
+    return message.splitlines()[0][:MAX_MESSAGE_CHARS] if message else ""
 
 
 async def _run_item(item: Item, job: Job) -> ActionResult:
