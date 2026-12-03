@@ -17,6 +17,7 @@ _MANIFEST_KEYS = {
     "research_path_file",
     "head_order",
     "planet",
+    "allocation",  # read by the domain (cargo allocation); the planner ignores its content
 }
 _PLANET_KEYS = {"id", "coords", "max_temperature", "path_file"}
 

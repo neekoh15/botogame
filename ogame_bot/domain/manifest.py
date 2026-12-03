@@ -1,11 +1,10 @@
 """The account manifest (`paths/<universe>/account.toml`): the planner's parser, re-exported,
 plus the domain's own `[allocation]` table.
 
-The planner module is the source of truth for the manifest proper; it rejects keys it does not
-know, so the `[allocation]` table is cut out of the text before it is handed over.
+The planner module is the source of truth for the manifest proper; it accepts the `[allocation]`
+table but ignores its content, which is parsed here.
 """
 
-import re
 import tomllib
 from pathlib import Path as FsPath
 from typing import Any
@@ -16,9 +15,8 @@ from ogame_bot.planner.errors import DataFileError
 from ogame_bot.planner.files.manifest_file import (
     AccountManifest,
     PlanetEntry,
-)
-from ogame_bot.planner.files.manifest_file import (
-    parse_manifest as _parse_planner_manifest,
+    load_manifest,
+    parse_manifest,
 )
 
 __all__ = [
@@ -30,21 +28,9 @@ __all__ = [
     "parse_manifest",
 ]
 
-_TABLE_HEADER = re.compile(r"\s*\[\[?\s*([A-Za-z_][\w.\-]*)\s*\]\]?\s*(#.*)?")
 _ALLOCATION = "allocation"
 _ALLOCATION_KEYS = {"top_score", "cargo_margin", "max_find_override", "shipyard_sinks"}
 _SINK_KEYS = {"key", "amount"}
-
-
-def parse_manifest(text: str) -> AccountManifest:
-    """The planner's `parse_manifest`, ignoring the `[allocation]` table (see
-    `parse_allocation`). DataFileError on a bad manifest."""
-    return _parse_planner_manifest(_without_allocation(text))
-
-
-def load_manifest(file: FsPath) -> AccountManifest:
-    """`parse_manifest` of the file's text; DataFileError if the file cannot be read."""
-    return parse_manifest(_read(file))
 
 
 def parse_allocation(text: str) -> AllocationConfig:
@@ -84,19 +70,6 @@ def _read(file: FsPath) -> str:
         return file.read_text(encoding="utf-8")
     except OSError as exc:
         raise DataFileError(f"cannot read manifest {file}: {exc}") from exc
-
-
-def _without_allocation(text: str) -> str:
-    """`text` minus the `[allocation]` table: from its header up to the next table header."""
-    kept: list[str] = []
-    skipping = False
-    for line in text.splitlines(keepends=True):
-        header = _TABLE_HEADER.fullmatch(line.rstrip("\r\n"))
-        if header:
-            skipping = header.group(1) == _ALLOCATION
-        if not skipping:
-            kept.append(line)
-    return "".join(kept)
 
 
 def _is_int(value: Any) -> bool:
