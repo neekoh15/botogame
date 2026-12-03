@@ -4,12 +4,11 @@ from collections.abc import Sequence
 from dataclasses import replace
 
 from ogame_bot.planner.auto.contracts import AutoInputs, AutoPlan, AutoRule, AutoStep, CapReached
+from ogame_bot.planner.constants import PLANET_QUEUES
 from ogame_bot.planner.dispatch_heads import find_heads
 from ogame_bot.planner.paths import Path, PathSet, PathStep
 from ogame_bot.planner.specs import ItemKey
 from ogame_bot.planner.states import QueueKind
-
-_INSERTABLE_QUEUES = (QueueKind.BUILDING, QueueKind.SHIPYARD)
 
 
 class AutoStepPlanner:
@@ -41,14 +40,14 @@ class AutoStepPlanner:
 
     @staticmethod
     def _insertable(auto: AutoStep, paths: PathSet) -> bool:
-        return auto.planet_id in paths.planets and auto.step.queue in _INSERTABLE_QUEUES
+        return auto.planet_id in paths.planets and auto.step.queue in PLANET_QUEUES
 
 
 def _insert(inputs: AutoInputs, steps: list[AutoStep]) -> PathSet:
     heads = {
         (head.planet_id, head.step.queue): head.index
         for head in find_heads(inputs.paths, inputs.progress, inputs.view)
-        if head.planet_id in inputs.paths.planets and head.step.queue in _INSERTABLE_QUEUES
+        if head.planet_id in inputs.paths.planets and head.step.queue in PLANET_QUEUES
     }
     planets = dict(inputs.paths.planets)
     for planet_id, path in inputs.paths.planets.items():

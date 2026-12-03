@@ -3,12 +3,11 @@
 from collections.abc import Iterator
 from dataclasses import dataclass
 
+from ogame_bot.planner.constants import PLANET_QUEUES
 from ogame_bot.planner.dispatch_types import WorldView
 from ogame_bot.planner.paths import Path, PathSet, PathSetProgress, PathStep, StepRef
 from ogame_bot.planner.specs import ItemKey
 from ogame_bot.planner.states import QueueKind
-
-_PLANET_QUEUES = (QueueKind.BUILDING, QueueKind.SHIPYARD)
 
 
 @dataclass(frozen=True)
@@ -53,7 +52,7 @@ def _research_heads(path: Path, progress: PathSetProgress, view: WorldView) -> I
 def _planet_heads(
     path: Path, planet_id: int, progress: PathSetProgress, view: WorldView
 ) -> Iterator[Head]:
-    for queue in _PLANET_QUEUES:
+    for queue in PLANET_QUEUES:
         head = _first_unfinished(path, queue, planet_id, progress, view)
         if head is not None:
             yield head

@@ -9,6 +9,7 @@ from ogame_bot.domain.planet import Planet
 from ogame_bot.domain.ports import ItemContext
 from ogame_bot.game.contracts import TechCategory
 from ogame_bot.planner.auto.contracts import AutoConfig, AutoInputs, AutoPlan, AutoPlanner
+from ogame_bot.planner.constants import PLANET_QUEUES
 from ogame_bot.planner.contracts import (
     AccountState,
     GameRules,
@@ -28,9 +29,6 @@ from ogame_bot.planner.paths import PLANET_SCOPE_PREFIX, RESEARCH_SCOPE
 from ogame_bot.planner.progress import derive_progress
 
 logger = logging.getLogger(__name__)
-
-_PLANET_QUEUES = (QueueKind.BUILDING, QueueKind.SHIPYARD)
-"""The queues a planet owns; research is the account's."""
 
 
 class Account:
@@ -219,7 +217,7 @@ class Account:
         return PlanetView(
             levels={**state.buildings, **state.units},
             stock=state.stock,
-            busy=frozenset(q for q in _PLANET_QUEUES if planet.busy(q)),
+            busy=frozenset(q for q in PLANET_QUEUES if planet.busy(q)),
             building_item=planet.building_item(),
         )
 

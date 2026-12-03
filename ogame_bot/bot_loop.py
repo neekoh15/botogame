@@ -166,35 +166,35 @@ class BotLoop:
             result = await asyncio.wait_for(self._attempt(), TICK_TIMEOUT_SECONDS)
         except FATAL_ERRORS:
             raise
-        except TimeoutError:  # our own bound; a Ctrl+C is a CancelledError and passes through
-            log.warning(
-                "Tick fallido (TimeoutError): sin respuesta en %.0f s", TICK_TIMEOUT_SECONDS
-            )
-            self._recover_first = True
-            wait = self._recovery_wait()
-            self._publish(
-                started, None, f"TimeoutError: sin respuesta en {TICK_TIMEOUT_SECONDS:.0f} s"
-            )
-            return wait
-        except SESSION_ERRORS as error:  # no traceback: a request body may carry the token
-            log.warning("Tick fallido (%s): %s", type(error).__name__, short_message(error))
-            wait = self._recovery_wait()
-            self._publish(started, None, f"{type(error).__name__}: {short_message(error)}")
-            return wait
-        except RecoveryFailedError as error:
-            cause = error.__cause__ or error
-            log.warning("Recuperacion fallida (%s): %s", type(cause).__name__, short_message(cause))
-            wait = self._recovery_wait()
-            self._publish(started, None, f"{type(cause).__name__}: {short_message(cause)}")
-            return wait
         except Exception as error:  # a failing tick must never stop the bot
-            log.exception("Tick fallido; sigo en el proximo")
-            self._publish(started, None, type(error).__name__)
-            return DEFAULT_SLEEP_SECONDS
+            return self._failure_wait(started, error)
         self._failed_recoveries = 0
         self._publish(started, result, None)
         wakes = [*self._queue_ends(), *([] if defense_wake is None else [defense_wake])]
         return next_sleep(wakes)
+
+    def _failure_wait(self, started: float, error: Exception) -> float:
+        """Log and publish a failed tick; returns the seconds to sleep before the next one."""
+        if isinstance(error, TimeoutError):  # our own bound; a Ctrl+C is a CancelledError
+            message = f"TimeoutError: sin respuesta en {TICK_TIMEOUT_SECONDS:.0f} s"
+            log.warning(
+                "Tick fallido (TimeoutError): sin respuesta en %.0f s", TICK_TIMEOUT_SECONDS
+            )
+            self._recover_first = True
+        elif isinstance(error, SESSION_ERRORS):  # no traceback: a request body may carry the token
+            message = f"{type(error).__name__}: {short_message(error)}"
+            log.warning("Tick fallido (%s): %s", type(error).__name__, short_message(error))
+        elif isinstance(error, RecoveryFailedError):
+            cause = error.__cause__ or error
+            message = f"{type(cause).__name__}: {short_message(cause)}"
+            log.warning("Recuperacion fallida (%s): %s", type(cause).__name__, short_message(cause))
+        else:
+            log.exception("Tick fallido; sigo en el proximo")
+            self._publish(started, None, type(error).__name__)
+            return DEFAULT_SLEEP_SECONDS
+        wait = self._recovery_wait()
+        self._publish(started, None, message)
+        return wait
 
     async def _check_defense(self, now: float) -> float | None:
         """Seconds until the defense wants another look; a failure is logged once per type and

@@ -7,6 +7,7 @@ import signal
 import sys
 import time
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -17,6 +18,7 @@ from ogame_bot.defense.live import DumpFile, LiveEventSource
 from ogame_bot.defense.model import Threat
 from ogame_bot.defense.watch import ThreatWatch
 from ogame_bot.domain.account import Account
+from ogame_bot.domain.allocation import AllocationConfig
 from ogame_bot.domain.expeditions import ExpeditionDispatcher, ExpeditionPolicy
 from ogame_bot.domain.factory import AccountWiring, load_account, load_checked_allocation
 from ogame_bot.domain.income import NullIncome
@@ -72,8 +74,21 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _build_bot(settings: Settings, session: SessionManager) -> tuple[BotLoop, "DebugApi | None"]:
-    """Wire the real objects: client, account (restored from progress), runner, expeditions."""
+@dataclass(frozen=True)
+class _AccountParts:
+    """What the account wiring gives the loop wiring."""
+
+    client: PageGameClient
+    catalog: Catalog
+    rules: GameRules
+    account: Account
+    recorder: JsonProgressRecorder
+    fleet: FleetStatusProbe
+    allocation: AllocationConfig
+
+
+def _build_account(settings: Settings, session: SessionManager) -> _AccountParts:
+    """Wire the game side: client, account (restored from progress), fleet probe, allocation."""
     client = PageGameClient(lambda: session.page, session.lock, settings.universe.base_url)
     catalog = load_catalog()
     rules = load_rules(DEFAULT_FORMULAS_PATH, UniverseParams())
@@ -85,10 +100,22 @@ def _build_bot(settings: Settings, session: SessionManager) -> tuple[BotLoop, "D
     wire_auto_rules(account, load_auto_config(manifest_file), rules)
     recorder = JsonProgressRecorder(progress_file_for(manifest_file))
     recorder.restore_into(account)
-    home_id = account.research_planet_id
-    fleet = FleetStatusProbe(LiveFleetPort(client, catalog, home_id))
+    fleet = FleetStatusProbe(LiveFleetPort(client, catalog, account.research_planet_id))
     allocation = load_checked_allocation(manifest_file, wiring)
-    runner = AccountRunner(account, recorder, standing=[CargoStandingOrder(fleet, allocation)])
+    return _AccountParts(client, catalog, rules, account, recorder, fleet, allocation)
+
+
+def _build_runner(parts: _AccountParts) -> AccountRunner:
+    standing = [CargoStandingOrder(parts.fleet, parts.allocation)]
+    return AccountRunner(parts.account, parts.recorder, standing=standing)
+
+
+def _build_bot(settings: Settings, session: SessionManager) -> tuple[BotLoop, "DebugApi | None"]:
+    """Wire the real objects: the account side, then runner, expeditions, metrics and the loop."""
+    parts = _build_account(settings, session)
+    account, fleet, catalog = parts.account, parts.fleet, parts.catalog
+    home_id = account.research_planet_id
+    runner = _build_runner(parts)
     dispatcher = ExpeditionDispatcher(
         fleet,
         ExpeditionPolicy(),
@@ -96,9 +123,8 @@ def _build_bot(settings: Settings, session: SessionManager) -> tuple[BotLoop, "D
         catalog,
         astrophysics_level=lambda: _research_level(account, ASTROPHYSICS),
     )
-    metrics, daily = _build_metrics(settings, client, catalog, rules, home_id)
-    plan_status = PlanReporter(account, spanish_names(), fleet.slots)
-    watch = _build_defense(settings, client, account)
+    metrics, daily = _build_metrics(settings, parts.client, catalog, parts.rules, home_id)
+    watch = _build_defense(settings, parts.client, account)
     api = _load_debug_api(
         settings, account, lambda: fleet.last, lambda: daily.totals.report(), lambda: watch.threats
     )
@@ -108,7 +134,7 @@ def _build_bot(settings: Settings, session: SessionManager) -> tuple[BotLoop, "D
         session,
         lambda: queue_ends(account),
         metrics=metrics,
-        plan_status=plan_status,
+        plan_status=PlanReporter(account, spanish_names(), fleet.slots),
         publisher=api.publisher if api is not None else None,
         defense=watch,
     )
