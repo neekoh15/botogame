@@ -24,6 +24,10 @@ _WAIT_DECIMALS = 3
 """Waits closer than a millisecond tie, so float noise does not pick the winner."""
 
 
+_DELAY_EPSILON = 1e-6
+"""Seconds of float noise between two equal ready times: never a real delay."""
+
+
 @dataclass(frozen=True)
 class _Outcome:
     """A candidate that delays no head beyond the tolerance, and the waits it leaves."""
@@ -97,7 +101,7 @@ class EconomyRule:
     def _too_late(self, before: float, after: float) -> bool:
         if math.isinf(after):
             return not math.isinf(before)
-        return after - before > self.config.tolerance_seconds
+        return after - before > self.config.tolerance_seconds + _DELAY_EPSILON
 
     def _build_seconds(self, inputs: AutoInputs, planet_id: int, candidate: MineCandidate) -> float:
         context = DurationContext(levels_for(inputs.view, planet_id), inputs.view.player_class)

@@ -126,3 +126,16 @@ def test_off_when_disabled_or_the_head_starts():
     off = EconomyRule(EconomyConfig(False), _rules())
     assert off(_inputs(path, INCIDENT_STOCK, levels={"deutMine": 7})).steps == ()
     assert _run(path, Amounts(50_000, 50_000, 50_000), levels={"deutMine": 7}) == ()
+
+
+def test_a_mine_that_leaves_the_binding_resource_alone_is_free_at_tolerance_zero():
+    path = [_head(), PathStep("m", "metalMine", B, 5)]
+    for deuterium in range(500, 3_500, 137):  # the head waits on deuterium, which metal ignores
+        stock = Amounts(12_000, 6_000, deuterium)
+        assert _run(path, stock, levels={"metalMine": 3}), deuterium
+
+
+def test_delay_is_infinite_only_when_it_turns_a_wait_unpayable():
+    rule = EconomyRule(EconomyConfig(True, 0.0), _rules())
+    assert rule._too_late(100.0, float("inf"))
+    assert not rule._too_late(float("inf"), float("inf"))
