@@ -6,14 +6,15 @@ from pathlib import Path as FsPath
 from typing import Any
 
 from ogame_bot.domain.account import Account
+from ogame_bot.domain.allocation import AllocationConfig
 from ogame_bot.domain.items import Building, DefenseType, Item, Research, ShipType
-from ogame_bot.domain.manifest import AccountManifest, PlanetEntry, load_manifest
+from ogame_bot.domain.manifest import AccountManifest, PlanetEntry, load_allocation, load_manifest
 from ogame_bot.domain.planet import Planet, PlanetSpot
 from ogame_bot.domain.ports import GamePort, ItemContext
 from ogame_bot.game.contracts import Catalog, Coords, TechCategory
 from ogame_bot.game.errors import UnknownTechError
 from ogame_bot.planner.contracts import GameRules, ItemKey, Path, PathSet, PlanetParams
-from ogame_bot.planner.errors import PathError
+from ogame_bot.planner.errors import DataFileError, PathError
 from ogame_bot.planner.files.path_file import load_path
 from ogame_bot.planner.protocols import IncomeSource
 
@@ -61,8 +62,10 @@ def load_account(manifest_file: FsPath, wiring: AccountWiring) -> Account:
     """Load the manifest and the path files next to it (research and one per planet), check
     that every step's item is known to the rules and the catalog, and `build_account`.
 
-    DataFileError on a bad file; PathError on a step whose item is unknown (it would read as
-    level 0 forever and its step would never finish)."""
+    DataFileError on a bad file (also a bad `[allocation]`, see `load_checked_allocation`);
+    PathError on a step whose item is unknown (it would read as level 0 forever and its step
+    would never finish)."""
+    load_checked_allocation(manifest_file, wiring)
     manifest = load_manifest(manifest_file)
     folder = manifest_file.parent
     research = load_path(folder / manifest.research_path_file)
@@ -70,6 +73,17 @@ def load_account(manifest_file: FsPath, wiring: AccountWiring) -> Account:
     for path in (research, *planets.values()):
         _check_items(path, wiring)
     return build_account(manifest, PathSet(research, planets), wiring)
+
+
+def load_checked_allocation(manifest_file: FsPath, wiring: AccountWiring) -> AllocationConfig:
+    """The manifest's `[allocation]`, with every shipyard sink checked to be a ship the rules
+    know (combat ships and probes are already refused by the parser). DataFileError otherwise."""
+    config = load_allocation(manifest_file)
+    for sink in config.shipyard_sinks:
+        spec = wiring.rules.items.get(sink.key)
+        if spec is None or spec.category is not TechCategory.SHIP:
+            raise DataFileError(f"manifest: shipyard sink {sink.key!r} is not a known ship")
+    return config
 
 
 def _build_planet(entry: PlanetEntry, account: Account, wiring: AccountWiring) -> Planet:
