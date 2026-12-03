@@ -75,6 +75,6 @@ class LiveGamePort:
         try:
             item = self.catalog.resolve(entry.tech_id).key
         except UnknownTechError:
-            logger.debug("skipping %s queue entry: unknown tech id %s", kind, entry.tech_id)
+            logger.warning("skipping %s queue entry: unknown tech id %s", kind, entry.tech_id)
             return None
         return QueuedJob(kind, self.planet_id, item, entry.level_or_amount, entry.seconds_left)

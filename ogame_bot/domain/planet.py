@@ -71,11 +71,21 @@ class Planet:
         return self._queued
 
     async def refresh(self) -> None:
-        """Re-read stock, building levels, ship and defense counts and the queues (cached for
-        `busy`) through the port.
+        """Re-read the queues, then stock, building levels and ship and defense counts.
 
+        The queues go FIRST: a job that finished before the queue read is then reflected in the
+        levels read after it, so an idle queue never comes with a level older than its job.
         A tech listed as IN_PROGRESS carries its current level, so it is read like any other.
         """
+        await self.refresh_queues()
+        await self.refresh_levels()
+
+    async def refresh_queues(self) -> None:
+        """Re-read the queues (cached for `busy`) through the port."""
+        self._queued = await self.port.queues()
+
+    async def refresh_levels(self) -> None:
+        """Re-read stock, building levels and ship and defense counts through the port."""
         resources = await self.port.resources()
         self.stock = Amounts(
             float(resources.metal), float(resources.crystal), float(resources.deuterium)
@@ -88,7 +98,6 @@ class Planet:
         record_states(
             self.defenses, await self.port.tech_states(TechCategory.DEFENSE), ctx, DefenseType
         )
-        self._queued = await self.port.queues()
 
     def busy(self, queue: QueueKind) -> bool:
         """True if `queue` runs a job on this planet, per the queues cached by `refresh()`."""

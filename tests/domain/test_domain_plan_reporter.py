@@ -5,6 +5,7 @@ import asyncio
 from ogame_bot.domain.path_runner import AccountRunner
 from ogame_bot.domain.progress_store import JsonProgressRecorder
 from ogame_bot.game.contracts import Resources
+from ogame_bot.planner.contracts import QueuedJob, QueueKind
 from ogame_bot.status.fleet_probe import ExpeditionSlots
 from ogame_bot.status.names import spanish_names
 from ogame_bot.status.reporter import PlanReporter
@@ -63,6 +64,9 @@ def test_unaffordable_head_shows_what_is_missing_and_calculating(make_real_accou
 def test_same_plan_is_not_logged_again_until_it_changes(make_real_account, tmp_path):
     reporter, runner = _setup(make_real_account, tmp_path, POOR)
     assert _tick(reporter, runner, 1000.0) is not None
+    runner.account.planet(1).port.queued = (
+        QueuedJob(QueueKind.BUILDING, 1, "metalMine", 1, 100.0),  # the order just accepted runs
+    )
     assert _tick(reporter, runner, 1060.0) is None
 
 
