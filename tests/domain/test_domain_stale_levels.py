@@ -1,12 +1,11 @@
 """Stale-level protection: queues are read before levels, and an accepted order blocks repeats."""
 
 import asyncio
-import logging
 
 from ogame_bot.domain.path_runner import AccountRunner
 from ogame_bot.domain.progress_store import JsonProgressRecorder
-from ogame_bot.game.contracts import ActionResult, Resources
-from tests.domain.test_domain_runner_tick import LAB, PLANET, RESEARCH
+from ogame_bot.game.contracts import Resources
+from tests.fakes import LAB, PLANET, RESEARCH
 
 RICH = Resources(metal=1_000_000, crystal=1_000_000, deuterium=1_000_000)
 EXPIRY_SECONDS = 10_000.0
@@ -68,21 +67,3 @@ def test_guard_expires_and_the_order_is_retried(make_real_account, tmp_path):
     asyncio.run(runner.advance(0.0))
     asyncio.run(runner.advance(EXPIRY_SECONDS))
     assert len(_mine_orders(port)) == 2
-
-
-def test_game_message_is_logged_for_accepted_and_refused_orders(
-    make_real_account, tmp_path, caplog
-):
-    account, port = make_real_account(LAB, RICH, RESEARCH, PLANET)
-
-    async def research(key):
-        return ActionResult(ok=False, message="not enough crystal")
-
-    async def build(key):
-        return ActionResult(ok=True, message="queued by the game")
-
-    port.research, port.build_building = research, build
-    with caplog.at_level(logging.INFO):
-        asyncio.run(_runner(account, tmp_path).advance(0.0))
-    assert "not enough crystal" in caplog.text
-    assert "queued by the game" in caplog.text

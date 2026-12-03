@@ -7,32 +7,9 @@ from ogame_bot.domain.progress_store import JsonProgressRecorder
 from ogame_bot.game.contracts import ActionResult, Resources
 from ogame_bot.game.errors import GameActionError
 from ogame_bot.planner.contracts import StepRef
+from tests.fakes import LAB, PLANET, RESEARCH
 
 RICH = Resources(metal=1_000_000, crystal=1_000_000, deuterium=1_000_000)
-
-RESEARCH = """
-[path]
-scope = "research"
-version = 1
-
-[[step]]
-id = "r1"
-item = "energyTechnology"
-queue = "research"
-target = 1
-"""
-
-PLANET = """
-[path]
-scope = "planet-1"
-version = 1
-
-[[step]]
-id = "b1"
-item = "metalMine"
-queue = "building"
-target = 3
-"""
 
 SHIPS = """
 [path]
@@ -45,8 +22,6 @@ item = "transporterSmall"
 queue = "shipyard"
 target = 5
 """
-
-LAB = {"researchLaboratory": 1}
 
 
 def _runner(account, tmp_path, standing=()):
