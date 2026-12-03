@@ -14,7 +14,7 @@ from ogame_bot.game.contracts import ActionResult
 from ogame_bot.game.errors import GameActionError
 from ogame_bot.planner.contracts import ItemKey, Job, PathSet, QueueKind, StepRef
 from ogame_bot.planner.dispatch import WorldView, next_jobs
-from ogame_bot.planner.paths import RESEARCH_SCOPE
+from ogame_bot.planner.paths import RESEARCH_SCOPE, is_auto
 from ogame_bot.status.head_wait import HeadWait, describe_blocked
 
 logger = logging.getLogger(__name__)
@@ -161,16 +161,16 @@ class AccountRunner:
         return tuple(accepted)
 
     def _awaiting_level(self, job: Job, now: float) -> bool:
-        """True if an order already accepted for this item has not shown in its level yet."""
+        """True if an order already accepted for this item has not shown in its level (or, for
+        an auto unit batch, its count) yet."""
         try:
             item = self._item_of(job)
         except KeyError:
             return False
-        if not isinstance(item, LeveledItem):
+        seen = _seen_count(item, job)
+        if seen is None or not self._in_flight.blocks(self._guard_key(job), seen, now):
             return False
-        if not self._in_flight.blocks(self._guard_key(job), item.level, now):
-            return False
-        logger.info("%s: skipped, an accepted order has not shown in the level yet", job.item)
+        logger.info("%s: skipped, an accepted order has not shown in the read yet", job.item)
         return True
 
     def _guard_key(self, job: Job) -> GuardKey:
@@ -190,15 +190,21 @@ class AccountRunner:
             logger.warning("%s: refused: %s", what, _clip(result.message))
             return False
         logger.info("%s: accepted: %s", what, _clip(result.message))
-        if isinstance(item, LeveledItem):
-            self._in_flight.remember(
-                self._guard_key(job), job.level_or_amount, now, item.next_duration()
-            )
+        self._remember(item, job, now)
+        if is_auto(job.ref):
+            return True  # auto steps belong to no path: nothing to record
         try:
             self._record(job, target, isinstance(item, UnitItem))
         except OSError as exc:
             logger.error("%s: accepted but progress could not be saved: %s", what, exc)
         return True
+
+    def _remember(self, item: Item, job: Job, now: float) -> None:
+        key = self._guard_key(job)
+        if isinstance(item, LeveledItem):
+            self._in_flight.remember(key, job.level_or_amount, now, item.next_duration())
+        elif isinstance(item, UnitItem) and is_auto(job.ref):
+            self._in_flight.remember(key, item.amount + job.level_or_amount, now)
 
     def _item_of(self, job: Job) -> Item:
         if job.ref.path_id == RESEARCH_SCOPE:
@@ -212,6 +218,16 @@ class AccountRunner:
         elif job.level_or_amount >= target:
             self.account.mark_done(job.ref)
             self.recorder.record_done(job.ref)
+
+
+def _seen_count(item: Item, job: Job) -> int | None:
+    """The read level of a leveled item, or the read count of an auto unit batch; None when the
+    order is not guarded (path unit batches are tracked through `units_built`)."""
+    if isinstance(item, LeveledItem):
+        return item.level
+    if isinstance(item, UnitItem) and is_auto(job.ref):
+        return item.amount
+    return None
 
 
 def _clip(message: str) -> str:
