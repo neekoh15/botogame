@@ -47,11 +47,11 @@ def _rules() -> GameRules:
     return GameRules(FormulaConstants(), UniverseParams(), items)
 
 
-def _inputs(steps, stock=Amounts(), economies=None, planets=(1,)) -> AutoInputs:
+def _inputs(steps, stock=None, economies=None, planets=(1,)) -> AutoInputs:
     research = tuple(s for s in steps if s.queue is R)
     others = tuple(s for s in steps if s.queue is not R)
     paths = PathSet(Path("research", 1, research), {1: Path("planet-1", 1, others)})
-    views = {p: PlanetView({}, stock) for p in planets}
+    views = {p: PlanetView({}, stock or Amounts()) for p in planets}
     view = WorldView({}, views, False, 1, PlayerClass.GENERAL)
     if economies is None:
         economies = {1: PlanetEconomy(CAPACITY, Amounts(), 0, 30)}
