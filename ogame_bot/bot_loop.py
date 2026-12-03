@@ -81,6 +81,14 @@ class TickMetrics(Protocol):
         ...
 
 
+class PlanStatus(Protocol):
+    """`PlanReporter`: the plan line of a tick, or None when it repeats the last one."""
+
+    def line(self, now: float, result: TickResult) -> str | None:
+        """The line to log for this tick."""
+        ...
+
+
 class BotLoop:
     """Runs ticks forever. A failing tick is logged and never stops the loop."""
 
@@ -94,6 +102,7 @@ class BotLoop:
         clock: Callable[[], float] = time.time,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         metrics: TickMetrics | None = None,
+        plan_status: PlanStatus | None = None,
     ) -> None:
         self._runner = runner
         self._expeditions = expeditions
@@ -102,6 +111,7 @@ class BotLoop:
         self._clock = clock
         self._sleep = sleep
         self._metrics = metrics
+        self._plan_status = plan_status
         self._failed_recoveries = 0
 
     async def run(self) -> None:
@@ -171,3 +181,15 @@ class BotLoop:
             log.info("Expedicion enviada a %s con %s", sent.target, dict(sent.plan.ships))
         if self._metrics is not None:
             await self._metrics.after_tick(self._clock(), result, sent_expeditions)
+        self._log_plan(result)
+
+    def _log_plan(self, result: TickResult) -> None:
+        if self._plan_status is None:
+            return
+        try:
+            line = self._plan_status.line(self._clock(), result)
+        except Exception:  # the status is a courtesy: it must never break a tick
+            log.exception("No pude armar el estado del plan")
+            return
+        if line is not None:
+            log.info("%s", line)

@@ -15,6 +15,7 @@ from ogame_bot.game.errors import GameActionError
 from ogame_bot.planner.contracts import ItemKey, Job, PathSet, QueueKind, StepRef
 from ogame_bot.planner.dispatch import WorldView, next_jobs
 from ogame_bot.planner.paths import RESEARCH_SCOPE
+from ogame_bot.status.head_wait import HeadWait, describe_blocked
 
 logger = logging.getLogger(__name__)
 
@@ -48,11 +49,13 @@ class ExecutedOrder:
 @dataclass(frozen=True)
 class TickResult:
     """What one tick did: the standing orders, then the path jobs, both as accepted, and the
-    state of every queue once they ran (empty when it could not be worked out)."""
+    state of every queue once they ran and the heads that did not start (both empty when they
+    could not be worked out)."""
 
     standing: tuple[ExecutedOrder, ...]
     jobs: tuple[Job, ...]
     queues: tuple[QueueStatus, ...] = ()
+    waits: tuple[HeadWait, ...] = ()
 
 
 class TickStrategy(Protocol):
@@ -113,7 +116,10 @@ class AccountRunner:
         view = self.account.world_view()
         jobs = next_jobs(self.account.rules, paths, self.account.progress(), view)
         accepted = await self._execute(jobs, paths, now)
-        return TickResult(tuple(standing), accepted, self._queue_states(paths, view, accepted))
+        queues = self._queue_states(paths, view, accepted)
+        return TickResult(
+            tuple(standing), accepted, queues, self._head_waits(paths, view, accepted)
+        )
 
     def _queue_states(
         self, paths: PathSet, view: WorldView, accepted: Sequence[Job]
@@ -126,6 +132,17 @@ class AccountRunner:
             logger.exception("could not classify the queues")
             return ()
 
+    def _head_waits(
+        self, paths: PathSet, view: WorldView, accepted: Sequence[Job]
+    ) -> tuple[HeadWait, ...]:
+        try:
+            return describe_blocked(
+                self.account.rules, paths, self.account.progress(), view, accepted
+            )
+        except Exception:  # the status must not abort the tick
+            logger.exception("could not describe the blocked heads")
+            return ()
+
     async def _execute(self, jobs: Sequence[Job], paths: PathSet, now: float) -> tuple[Job, ...]:
         accepted: list[Job] = []
         stopped: set[_QueueId] = set()
@@ -135,6 +152,7 @@ class AccountRunner:
             if queue_id in stopped:
                 continue
             if self._awaiting_level(job, now):
+                stopped.add(queue_id)  # nothing later on this queue jumps the path order
                 continue
             if await self._try(job, step.target, now):
                 accepted.append(job)
