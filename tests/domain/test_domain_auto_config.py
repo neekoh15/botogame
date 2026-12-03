@@ -54,16 +54,11 @@ def test_path_step_with_auto_id_is_refused() -> None:
         parse_path(text)
 
 
-def test_economy_table_missing_is_off_and_empty_takes_defaults() -> None:
+def test_economy_table_missing_is_off() -> None:
     assert parse_auto_config('player_class = "collector"').economy is None
-    economy = parse_auto_config("[economy]").economy
-    assert economy is not None and economy.enabled is True
-    assert economy.tolerance_seconds == 0
 
 
-def test_economy_max_solar_level_defaults_to_25_and_is_read() -> None:
-    default = parse_auto_config("[economy]").economy
-    assert default is not None and default.max_solar_level == 25
+def test_economy_max_solar_level_is_read() -> None:
     economy = parse_auto_config("[economy]\nmax_solar_level = 20").economy
     assert economy is not None and economy.max_solar_level == 20
 

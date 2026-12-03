@@ -31,15 +31,12 @@ from ogame_bot.domain.standing import ASTROPHYSICS, CargoStandingOrder
 from ogame_bot.game.catalog import load_catalog
 from ogame_bot.game.client import PageGameClient
 from ogame_bot.game.contracts import Catalog
-from ogame_bot.game.messages import ExpeditionReportReader
 from ogame_bot.game.models import FleetStatus
 from ogame_bot.gameforge import AccountNotFoundError, NotAuthenticatedError, WrongUniverseError
 from ogame_bot.instance_lock import InstanceLock, lock_file_for
 from ogame_bot.metrics.alerts import AlertJournal
-from ogame_bot.metrics.days import DailyAccumulator
-from ogame_bot.metrics.ledger import ExpeditionLedger
-from ogame_bot.metrics.recorder import MetricsRecorder
-from ogame_bot.metrics.store import DailyFileWriter, JsonlWriter, JsonStateStore
+from ogame_bot.metrics.store import JsonlWriter
+from ogame_bot.metrics_wiring import build_metrics
 from ogame_bot.planner.contracts import GameRules, UniverseParams
 from ogame_bot.planner.errors import DataFileError
 from ogame_bot.planner.files.formulas_file import DEFAULT_FORMULAS_PATH, load_rules
@@ -50,8 +47,7 @@ from ogame_bot.session import SessionManager
 from ogame_bot.status.fleet_probe import FleetStatusProbe
 from ogame_bot.status.names import spanish_names
 from ogame_bot.status.reporter import PlanReporter
-from ogame_bot.universe_params import CACHE_FILE_NAME as SERVER_DATA_CACHE_NAME
-from ogame_bot.universe_params import fetch_server_data, resolve_universe_params
+from ogame_bot.universe_wiring import load_universe
 
 if TYPE_CHECKING:  # fastapi/uvicorn are imported lazily: a reload may run without them
     from ogame_bot.debug_api.wiring import DebugApi
@@ -129,7 +125,7 @@ def _build_bot(
         catalog,
         astrophysics_level=lambda: _research_level(account, ASTROPHYSICS),
     )
-    metrics, daily = _build_metrics(settings, parts.client, catalog, parts.rules, home_id)
+    metrics, daily = build_metrics(settings, parts.client, catalog, parts.rules, home_id)
     watch = _build_defense(settings, parts.client, account)
     api = _load_debug_api(
         settings, account, lambda: fleet.last, lambda: daily.totals.report(), lambda: watch.threats
@@ -193,31 +189,6 @@ def _research_level(account: Account, key: str) -> int:
     return research.level if research is not None else 0
 
 
-def _build_metrics(
-    settings: Settings, client: PageGameClient, catalog: Catalog, rules: GameRules, home_id: int
-) -> tuple[MetricsRecorder, DailyAccumulator]:
-    """Wire the measurements: raw lines, the report-id state, daily files and the report reader.
-    The accumulator is returned too: the debug API reads today's totals from it."""
-    store = JsonStateStore(settings.metrics_state_file)
-
-    def cargo_of(ship_id: int) -> int:
-        spec = rules.items.get(catalog.resolve(ship_id).key)
-        return spec.cargo if spec is not None else 0
-
-    daily = DailyAccumulator(DailyFileWriter(settings.daily_dir), time.time())
-    recorder = MetricsRecorder(
-        rules=rules,
-        cargo_of=cargo_of,
-        reports=ExpeditionReportReader(client, home_id),
-        ticks=JsonlWriter(settings.ticks_log),
-        expeditions=JsonlWriter(settings.expeditions_log),
-        ledger=ExpeditionLedger(store.load()),
-        store=store,
-        daily=daily,
-    )
-    return recorder, daily
-
-
 def _cancel_on_stop_signals(task: asyncio.Task[None]) -> None:
     """Turn SIGTERM/SIGINT/SIGBREAK into a cancel of the main task so the cleanup runs."""
     loop = asyncio.get_running_loop()
@@ -235,17 +206,11 @@ def _cancel_on_stop_signals(task: asyncio.Task[None]) -> None:
         signal.signal(number, on_signal)
 
 
-def _load_universe(settings: Settings) -> UniverseParams:
-    """Speeds of the universe (fetch with 10 s timeout, else cached); DataFileError if neither."""
-    cache_file = PATHS_DIR / settings.universe.label / SERVER_DATA_CACHE_NAME
-    return resolve_universe_params(settings.universe.host, cache_file, fetch_server_data)
-
-
 async def _run(settings: Settings) -> None:
     task = asyncio.current_task()
     if task is not None:
         _cancel_on_stop_signals(task)
-    universe = await asyncio.to_thread(_load_universe, settings)
+    universe = await asyncio.to_thread(load_universe, settings, PATHS_DIR)
     session = SessionManager(settings)
     try:
         await session.start()

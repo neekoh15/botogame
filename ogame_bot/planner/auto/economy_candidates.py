@@ -25,18 +25,6 @@ class MineCandidate:
     cost: Amounts
 
 
-def mine_candidates(
-    rules: GameRules, inputs: AutoInputs, planet_id: int, stock: Amounts
-) -> Iterator[MineCandidate]:
-    """The affordable mines of `affordable_mines` that the planet's energy covers."""
-    economy = inputs.economies.get(planet_id)
-    if economy is None:
-        return
-    for candidate in affordable_mines(rules, inputs, planet_id, stock):
-        if mine_energy_increase(rules, candidate) <= economy.energy:
-            yield candidate
-
-
 def mine_energy_increase(rules: GameRules, candidate: MineCandidate) -> int:
     """Extra energy per hour the mine candidate draws."""
     return energy_use_increase(rules.spec(candidate.step.item), candidate.level)
