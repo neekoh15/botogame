@@ -10,7 +10,9 @@ from dataclasses import dataclass
 from ogame_bot.domain.account import Account
 from ogame_bot.domain.path_runner import TickResult
 from ogame_bot.domain.standing import ASTROPHYSICS
+from ogame_bot.planner.auto.contracts import AutoStep, CapReached
 from ogame_bot.planner.contracts import ItemKey, QueueKind, StepRef, WaitReason
+from ogame_bot.status.auto_reason import auto_reason, cap_text
 from ogame_bot.status.fleet_probe import ExpeditionSlots
 from ogame_bot.status.head_wait import HeadWait
 from ogame_bot.status.names import NameOf
@@ -109,11 +111,42 @@ class PlanReporter:
         running = self._running(now, result, accepted, planet_id, queue)
         if running is not None:
             what = self._what(running.item, running.amount, queue)
-            return QueueEntry(label, what, finishes_at=running.finishes_at)
+            reason = self._reason(planet_id, queue, running.item)
+            return QueueEntry(label, what, finishes_at=running.finishes_at, reason=reason)
         wait = next((w for w in result.waits if (w.planet_id, w.queue) == (planet_id, queue)), None)
         if wait is None:
             return QueueEntry(label, text=self._idle_text(queue))
         return self._waiting_entry(label, wait)
+
+    def _auto_step(self, planet_id: int, queue: QueueKind, item: ItemKey) -> AutoStep | None:
+        plan = self._account.auto_plan()
+        steps = plan.steps if plan is not None else ()
+        return next(
+            (
+                s
+                for s in steps
+                if (s.planet_id, s.step.queue, s.step.item) == (planet_id, queue, item)
+            ),
+            None,
+        )
+
+    def _reason(self, planet_id: int, queue: QueueKind, item: ItemKey) -> str:
+        step = self._auto_step(planet_id, queue, item)
+        return auto_reason(step, self._name) if step is not None else ""
+
+    def _cap_of(self, wait: HeadWait) -> CapReached | None:
+        """The cap that blocks this head: a head is blocked when it is the item the cap serves
+        (caps are always on the planet's building queue, the storage's)."""
+        plan = self._account.auto_plan()
+        caps = plan.caps_reached if plan is not None else ()
+        return next(
+            (
+                c
+                for c in caps
+                if (c.planet_id, c.for_item, c.for_level) == (wait.planet_id, wait.item, wait.level)
+            ),
+            None,
+        )
 
     def _running(
         self,
@@ -133,12 +166,16 @@ class PlanReporter:
 
     def _waiting_entry(self, label: str, wait: HeadWait) -> QueueEntry:
         what = self._what(wait.item, wait.level, wait.queue)
+        cap = self._cap_of(wait)
+        if cap is not None:
+            return QueueEntry(label, text=f"{what} ({cap_text(cap, self._name)})")
         if wait.wait is WaitReason.RESOURCES and wait.cost is not None:
             return QueueEntry(
                 label,
                 what,
                 missing=wait.cost - wait.stock,
                 rate=self._estimator.rate(wait.planet_id),
+                reason=self._reason(wait.planet_id, wait.queue, wait.item),
             )
         if wait.wait is WaitReason.REQUIREMENTS:
             return QueueEntry(label, text=f"{what} (requiere {self._requirements(wait)})")
