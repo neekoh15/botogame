@@ -23,13 +23,14 @@ from ogame_bot.game.client import PageGameClient
 from ogame_bot.game.contracts import Catalog
 from ogame_bot.game.messages import ExpeditionReportReader
 from ogame_bot.gameforge import AccountNotFoundError, NotAuthenticatedError, WrongUniverseError
+from ogame_bot.instance_lock import InstanceLock, lock_file_for
 from ogame_bot.metrics.days import DailyAccumulator
 from ogame_bot.metrics.ledger import ExpeditionLedger
 from ogame_bot.metrics.recorder import MetricsRecorder
 from ogame_bot.metrics.store import DailyFileWriter, JsonlWriter, JsonStateStore
 from ogame_bot.planner.contracts import GameRules, UniverseParams
 from ogame_bot.planner.files.formulas_file import DEFAULT_FORMULAS_PATH, load_rules
-from ogame_bot.reload_policy import EXIT_FATAL
+from ogame_bot.reload_policy import EXIT_FATAL, EXIT_LOCKED
 from ogame_bot.reload_process import launch_bot, make_change_detector
 from ogame_bot.reload_supervisor import ReloadSupervisor
 from ogame_bot.session import SessionManager
@@ -102,9 +103,18 @@ def _build_metrics(
 def _cancel_on_stop_signals(task: asyncio.Task[None]) -> None:
     """Turn SIGTERM/SIGINT/SIGBREAK into a cancel of the main task so the cleanup runs."""
     loop = asyncio.get_running_loop()
+    stopping = False
+
+    def on_signal(*_: object) -> None:
+        nonlocal stopping
+        if stopping:  # a second signal must not cancel the cleanup already running
+            return
+        stopping = True
+        loop.call_soon_threadsafe(task.cancel)
+
     names = ("SIGINT", "SIGTERM", "SIGBREAK")
     for number in [getattr(signal, name) for name in names if hasattr(signal, name)]:
-        signal.signal(number, lambda *_: loop.call_soon_threadsafe(task.cancel))
+        signal.signal(number, on_signal)
 
 
 async def _run(settings: Settings) -> None:
@@ -137,14 +147,26 @@ def _supervise() -> int:
     return supervisor.run()
 
 
+def _run_bot() -> int:
+    settings = load_settings()
+    _configure_logging(settings.log_file)
+    lock = InstanceLock(lock_file_for(settings.profile_dir))
+    if not lock.acquire():
+        log.error("Ya hay un bot corriendo con este perfil")
+        return EXIT_LOCKED
+    try:
+        asyncio.run(_run(settings))
+    finally:
+        lock.release()
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     args = _build_parser().parse_args(argv)
     try:
         if args.reload:
             return _supervise()
-        settings = load_settings()
-        _configure_logging(settings.log_file)
-        asyncio.run(_run(settings))
+        return _run_bot()
     except (KeyboardInterrupt, asyncio.CancelledError):
         log.info("Detenido por el usuario")
     except (

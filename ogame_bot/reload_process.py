@@ -7,8 +7,6 @@ import sys
 from collections.abc import Callable, Iterable
 from pathlib import Path
 
-from ogame_bot.reload_policy import FileStamps, files_changed
-
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 WATCHED = ((PROJECT_ROOT / "ogame_bot", ".py"), (PROJECT_ROOT / "paths", ".toml"))
 IGNORED_DIRS = frozenset({"__pycache__", "logs", ".claude", "worktrees", ".git"})
@@ -37,7 +35,7 @@ def launch_bot() -> PopenChild:
     return PopenChild([sys.executable, "-m", "ogame_bot"])
 
 
-def snapshot(watched: Iterable[tuple[Path, str]] = WATCHED) -> FileStamps:
+def snapshot(watched: Iterable[tuple[Path, str]] = WATCHED) -> dict[str, int]:
     """Modification time of every watched file, skipping ignored directories."""
     stamps: dict[str, int] = {}
     for root, suffix in watched:
@@ -66,7 +64,7 @@ def make_change_detector(
     def detect() -> bool:
         nonlocal last
         current = snapshot(roots)
-        changed = files_changed(last, current)
+        changed = current != last
         last = current
         return changed
 

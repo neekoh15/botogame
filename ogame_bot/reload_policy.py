@@ -1,18 +1,17 @@
 """Pure decisions for the reload supervisor: exit codes, backoff, debounce, file diffs."""
 
-from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import Enum
 
 EXIT_OK = 0
 # Login expired / wrong universe / account not found / bad config: retrying is useless.
 EXIT_FATAL = 3
+# Another bot holds the profile lock; the old one may still be shutting down, so retry.
+EXIT_LOCKED = 4
 
 BACKOFF_DELAYS_SECONDS = (10.0, 30.0, 60.0, 300.0)
 STABLE_RUN_SECONDS = 300.0
 DEBOUNCE_SECONDS = 3.0
-
-FileStamps = Mapping[str, int]
 
 
 class Action(Enum):
@@ -60,9 +59,8 @@ def decide_on_exit(code: int, ran_for: float, backoff: Backoff) -> ExitDecision:
             exit_code=EXIT_FATAL,
         )
     delay = backoff.next_delay(ran_for)
-    return ExitDecision(
-        Action.RELAUNCH, f"El bot se cayo (codigo {code}), relanzando en {delay:g} s", delay
-    )
+    reason = "El perfil esta en uso" if code == EXIT_LOCKED else f"El bot se cayo (codigo {code})"
+    return ExitDecision(Action.RELAUNCH, f"{reason}, relanzando en {delay:g} s", delay)
 
 
 class Debouncer:
@@ -80,8 +78,3 @@ class Debouncer:
             return False
         self._last_change = None
         return True
-
-
-def files_changed(before: FileStamps, after: FileStamps) -> bool:
-    """True if a file was added, removed or touched between two snapshots."""
-    return before != after
