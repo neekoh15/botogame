@@ -123,28 +123,33 @@ class SessionManager:
             if not self._is_connected():
                 log.warning("Chrome desconectado, reconectando por CDP")
                 await self._connect()
-            if verify:
-                await self._reload_game_page()
-            if await self.is_in_game():
+            reloaded = await self._reload_game_page() if verify else True
+            if reloaded and await self.is_in_game():
                 return self.page
             log.warning("Sesion fuera del juego, reconectando a %s", self._settings.universe.label)
             await self._login()
             return self.page
 
-    async def _reload_game_page(self) -> None:
-        """Reload the bot's own game tab; a navigation error propagates (server still down).
+    async def _reload_game_page(self) -> bool:
+        """Reload the bot's own game tab; False if the reload failed (detached, timeout, ...).
 
-        Tabs the bot does not own are never navigated: the check then falls through to login."""
+        A failed reload counts as not in game, so the caller logs in again (errors from the
+        login itself still propagate). Tabs the bot does not own are never navigated."""
         page = self._page
         if page is None or page.is_closed() or page not in self._bot_pages:
-            return
-        await page.reload(wait_until="domcontentloaded", timeout=GAME_READY_TIMEOUT_MS)
+            return True
+        try:
+            await page.reload(wait_until="domcontentloaded", timeout=GAME_READY_TIMEOUT_MS)
+        except PlaywrightError as error:
+            log.warning("No se pudo recargar la pestana del juego (%s): reingresando", type(error).__name__)
+            return False
         try:
             await page.wait_for_selector(
                 gameforge.PLAYER_NAME_SELECTOR, timeout=RELOAD_READY_TIMEOUT_MS
             )
         except PlaywrightError:  # no player name after the reload: is_in_game decides (login)
             log.info("Sin #playerName tras recargar la pestana del juego")
+        return True
 
     async def is_in_game(self) -> bool:
         """Check the current page without navigating: universe host and #playerName present."""
