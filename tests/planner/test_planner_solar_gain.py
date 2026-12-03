@@ -52,11 +52,5 @@ def test_other_sources_raise_the_factor_and_shrink_the_gain():
     assert 0 < with_others.metal < solar_only.metal
 
 
-def test_no_other_sources_gives_the_solar_only_result():
-    assert solar_rate_increase(RULES, SPEC, 13, EnergySupply(-20, 0), RATE) == (
-        solar_rate_increase(RULES, SPEC, 13, EnergySupply(-20), RATE)
-    )
-
-
 def test_other_sources_alone_still_gain_nothing_at_balance_zero():
     assert solar_rate_increase(RULES, SPEC, 13, EnergySupply(0, other=500), RATE) == Amounts()

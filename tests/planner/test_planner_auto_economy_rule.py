@@ -135,10 +135,14 @@ def test_a_mine_that_leaves_the_binding_resource_alone_is_free_at_tolerance_zero
         assert _run(path, stock, levels={"metalMine": 3}), deuterium
 
 
-def test_delay_is_infinite_only_when_it_turns_a_wait_unpayable():
-    rule = EconomyRule(EconomyConfig(True, 0.0), _rules())
-    assert rule._too_late(100.0, float("inf"))
-    assert not rule._too_late(float("inf"), float("inf"))
+def test_a_mine_that_spends_the_deuterium_a_head_can_never_replace_is_rejected():
+    deut_mine = _mine("deutMine", ResourceKind.DEUTERIUM, Cost(300, 100, 500))
+    items = {**_rules().items, "deutMine": deut_mine}
+    rules = GameRules(FormulaConstants(), UniverseParams(), items)
+    stock = Amounts(1_000, 6_000, 4_000)  # the head needs all the deuterium; none comes in
+    inputs = _inputs([_head(), PathStep("d", "deutMine", B, 8)], stock, levels={"deutMine": 7})
+    inputs.economies[1] = PlanetEconomy(Amounts(1e9, 1e9, 1e9), Amounts(2.16, 1.0, 0.0), ENERGY, 40)
+    assert EconomyRule(EconomyConfig(True, 1e9), rules)(inputs).steps == ()
 
 
 # --- solar plant candidate when energy is short ---
