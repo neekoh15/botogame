@@ -1,5 +1,6 @@
 """The account: player class, shared research, the research path and the planets."""
 
+import logging
 import time
 from dataclasses import replace
 
@@ -7,6 +8,7 @@ from ogame_bot.domain.items import Research, record_states
 from ogame_bot.domain.planet import Planet
 from ogame_bot.domain.ports import ItemContext
 from ogame_bot.game.contracts import TechCategory
+from ogame_bot.planner.auto.contracts import AutoConfig, AutoInputs, AutoPlan, AutoPlanner
 from ogame_bot.planner.contracts import (
     AccountState,
     GameRules,
@@ -24,6 +26,8 @@ from ogame_bot.planner.contracts import (
 from ogame_bot.planner.dispatch import PlanetView, WorldView
 from ogame_bot.planner.paths import PLANET_SCOPE_PREFIX, RESEARCH_SCOPE
 from ogame_bot.planner.progress import derive_progress
+
+logger = logging.getLogger(__name__)
 
 _PLANET_QUEUES = (QueueKind.BUILDING, QueueKind.SHIPYARD)
 """The queues a planet owns; research is the account's."""
@@ -52,6 +56,10 @@ class Account:
         self.research_path: Path | None = None
         self.research_progress = PathSetProgress()
         self.planets: dict[int, Planet] = {}
+        self.auto_planner: AutoPlanner | None = None
+        """Inserts auto steps into the paths on each `refresh()`; None turns the rules off."""
+        self.auto_config = AutoConfig()
+        self._auto_plan: AutoPlan | None = None
 
     def add_planet(self, planet: Planet) -> None:
         """Register `planet` under its id; ValueError if the id is already taken."""
@@ -79,6 +87,7 @@ class Account:
         Queues are always read before the levels they explain (see `Planet.refresh`); the
         research queue is the research planet's, so it is read before the research levels.
         """
+        self._auto_plan = None
         lab_planet = self.planet(self.research_planet_id)
         await lab_planet.refresh_queues()
         states = await lab_planet.port.tech_states(TechCategory.RESEARCH)
@@ -87,6 +96,7 @@ class Account:
         for planet in self.planets.values():
             if planet is not lab_planet:
                 await planet.refresh()
+        self._auto_plan = self._plan_auto()
 
     def snapshot(self, taken_at: float) -> Snapshot:
         """The planner snapshot of the last `refresh()`, stamped `taken_at` (epoch seconds)."""
@@ -95,21 +105,34 @@ class Account:
             account=self.account_state(),
             planets=tuple(p.state() for p in self.planets.values()),
             research_planet_id=self.research_planet_id,
-            queued=self._queued_jobs(),
+            queued=self.queued_jobs(),
         )
 
-    def path_set(self) -> PathSet:
-        """The research path plus each planet's path (planets without a path are left out);
-        ValueError when the research path is not set."""
+    def base_path_set(self) -> PathSet:
+        """The research path plus each planet's path as the TOML files give them (planets
+        without a path are left out); ValueError when the research path is not set."""
         if self.research_path is None:
             raise ValueError("the account has no research path")
         paths = {pid: p.path for pid, p in self.planets.items() if p.path is not None}
         return PathSet(self.research_path, paths)
 
+    def auto_plan(self) -> AutoPlan | None:
+        """The auto plan worked out by the last `refresh()`; None when there is no planner or
+        it failed."""
+        return self._auto_plan
+
+    def path_set(self) -> PathSet:
+        """The paths to run this tick: the base paths with the auto steps inserted, or the
+        base paths when there is no auto plan."""
+        if self._auto_plan is None:
+            return self.base_path_set()
+        return self._auto_plan.paths
+
     def progress(self) -> PathSetProgress:
         """Progress of every path: what the world shows (snapshot of the last `refresh()`, taken
-        now) merged with the in-memory research and planet progress."""
-        return derive_progress(self.path_set(), self.snapshot(time.time()), self._recorded())
+        now) merged with the in-memory research and planet progress. Only the base paths
+        count: auto steps are never part of the done prefix."""
+        return derive_progress(self.base_path_set(), self.snapshot(time.time()), self._recorded())
 
     def world_view(self) -> WorldView:
         """The `WorldView` (levels, stock and busy queues per planet, `research_busy`,
@@ -165,6 +188,29 @@ class Account:
         else:
             self.planet(_planet_id_of(ref)).progress = progress
 
+    def _plan_auto(self) -> AutoPlan | None:
+        """Run the auto planner on the refreshed world; None (the TOML paths) when there is no
+        planner or it raises."""
+        if self.auto_planner is None:
+            return None
+        try:
+            paths = self.base_path_set()
+            economies = {pid: e for pid, p in self.planets.items() if (e := p.economy())}
+            inputs = AutoInputs(
+                rules=self.auto_config,
+                paths=paths,
+                progress=derive_progress(paths, self.snapshot(time.time()), self._recorded()),
+                view=self.world_view(),
+                queued=self.queued_jobs(),
+                economies=economies,
+            )
+            return self.auto_planner.plan(inputs)
+        except Exception as exc:  # the auto rules must not stop the TOML paths
+            logger.warning(
+                "auto planner failed, using the TOML paths: %s: %s", type(exc).__name__, exc
+            )
+            return None
+
     def _planet_view(self, planet: Planet) -> PlanetView:
         state = planet.state()
         return PlanetView(
@@ -174,7 +220,7 @@ class Account:
             building_item=planet.building_item(),
         )
 
-    def _queued_jobs(self) -> tuple[QueuedJob, ...]:
+    def queued_jobs(self) -> tuple[QueuedJob, ...]:
         """Every planet's own jobs plus the research jobs of the research planet only."""
         jobs: list[QueuedJob] = []
         for pid, planet in self.planets.items():

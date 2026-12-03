@@ -188,11 +188,12 @@ def _reserves(account: Account) -> dict[int, Amounts]:
     that is the step after it, so the resources are there when the queue frees."""
     if account.research_path is None or account.research_planet_id not in account.planets:
         return {}
-    queued = tuple(
-        dict.fromkeys(job for planet in account.planets.values() for job in planet.queued_jobs())
-    )
     pending = pending_steps(
-        account.rules, account.path_set(), account.progress(), account.world_view(), queued
+        account.rules,
+        account.path_set(),
+        account.progress(),
+        account.world_view(),
+        account.queued_jobs(),
     )
     reserves: dict[int, Amounts] = {}
     for step in pending:
