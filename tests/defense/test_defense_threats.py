@@ -50,8 +50,8 @@ def test_unknown_mission_hostile_is_other():
 
 def test_ignores_other_targets_returns_and_friendly_missions():
     events = [
-        _event(1, target=OTHER),
         _event(2, is_return=True, hostile=False),
+        _event(1, target=OTHER, hostile=False),
         _event(3, mission=Mission.TRANSPORT, hostile=False),
         _event(4, mission=Mission.DEPLOY, hostile=False),
         _event(5, mission=Mission.HOLD, hostile=False),
@@ -74,3 +74,19 @@ def test_own_landings_are_returns_to_home_sorted():
         _event(4),
     ]
     assert [e.fleet_id for e in own_landings(_snap(*events), [HOME])] == [2, 1]
+
+
+def test_hostile_without_target_is_threat_targeting_the_single_home():
+    (t,) = find_threats(_snap(_event(target=None)), [HOME])
+    assert t.target == HOME
+
+
+def test_hostile_without_target_keeps_none_with_several_homes():
+    (t,) = find_threats(_snap(_event(target=None)), [HOME, OTHER])
+    assert t.target is None
+
+
+def test_hostile_aimed_elsewhere_is_still_a_threat_and_warns(caplog):
+    (t,) = find_threats(_snap(_event(target=OTHER)), [HOME])
+    assert (t.target, t.kind) == (OTHER, ThreatKind.ATTACK)
+    assert "targets no home coords" in caplog.text

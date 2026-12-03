@@ -1,9 +1,12 @@
 """Pure classifier: which events in a snapshot are threats to us, and which are our landings."""
 
+import logging
 from collections.abc import Iterable
 
 from ogame_bot.defense.model import Threat, ThreatKind
 from ogame_bot.game.contracts import Coords, EventSnapshot, FleetEvent, Mission
+
+logger = logging.getLogger(__name__)
 
 _KIND_BY_MISSION = {
     Mission.ATTACK: ThreatKind.ATTACK,
@@ -30,14 +33,38 @@ def _threat_kind(event: FleetEvent) -> ThreatKind | None:
     return kind
 
 
+def _resolve_target(event: FleetEvent, homes: list[Coords]) -> Coords | None:
+    """Target of a hostile row; a missing one falls back to the only home, if there is one."""
+    if event.target is None and len(homes) == 1:
+        return homes[0]
+    return event.target
+
+
+def _classify(event: FleetEvent, spots: set[tuple[int, int, int]]) -> ThreatKind | None:
+    """Kind of threat, or None. The event list only shows fleets that involve us, so any
+    hostile row counts even when its mission or target is unrecognized."""
+    if event.hostile:
+        if not _aimed_at(event, spots):
+            logger.warning(
+                "hostile fleet %s targets no home coords: %s", event.fleet_id, event.target
+            )
+        return _threat_kind(event) or ThreatKind.OTHER
+    return _threat_kind(event) if _aimed_at(event, spots) else None
+
+
 def find_threats(snapshot: EventSnapshot, home: Iterable[Coords]) -> tuple[Threat, ...]:
-    """Hostile or attack-type fleets heading to one of `home`, sorted by arrival."""
-    spots = {_spot(c) for c in home}
+    """Threats to us in the snapshot, sorted by arrival.
+
+    Return legs are skipped: in OGame a return is never hostile. Hostile outbound rows always
+    count; non-hostile rows only when an attack-type mission is aimed at a home spot.
+    """
+    homes = list(home)
+    spots = {_spot(c) for c in homes}
     threats = []
     for event in snapshot.events:
-        if event.is_return or not _aimed_at(event, spots):
+        if event.is_return:
             continue
-        kind = _threat_kind(event)
+        kind = _classify(event, spots)
         if kind is None:
             continue
         threats.append(
@@ -45,7 +72,7 @@ def find_threats(snapshot: EventSnapshot, home: Iterable[Coords]) -> tuple[Threa
                 fleet_id=event.fleet_id,
                 kind=kind,
                 origin=event.origin,
-                target=event.target,
+                target=_resolve_target(event, homes),
                 arrival=event.arrival,
                 observed_server_time=snapshot.server_time,
                 seconds_to_impact=float(event.arrival - snapshot.server_time),
@@ -56,7 +83,10 @@ def find_threats(snapshot: EventSnapshot, home: Iterable[Coords]) -> tuple[Threa
 
 
 def own_landings(snapshot: EventSnapshot, home: Iterable[Coords]) -> tuple[FleetEvent, ...]:
-    """Our own fleets returning to one of `home`, sorted by arrival."""
+    """Our return legs landing on one of `home`, sorted by arrival.
+
+    Outbound deploys from another planet are not covered.
+    """
     spots = {_spot(c) for c in home}
     landings = [e for e in snapshot.events if e.is_return and not e.hostile and _aimed_at(e, spots)]
     return tuple(sorted(landings, key=lambda e: (e.arrival, e.fleet_id)))
