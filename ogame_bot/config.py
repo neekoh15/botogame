@@ -16,6 +16,10 @@ DEFAULT_PROFILE_DIR = "~/ogame-profiles/s279-en"
 DEFAULT_LOBBY_LANG = "en_GB"
 DEFAULT_CHECK_INTERVAL_SECONDS = 60.0
 DEFAULT_LOG_FILE = "logs/ogame_bot.log"
+DEFAULT_EXPEDITIONS_LOG = "logs/expeditions.jsonl"
+DEFAULT_TICKS_LOG = "logs/ticks.jsonl"
+DEFAULT_DAILY_DIR = "logs"
+DEFAULT_METRICS_STATE_FILE = "logs/metrics_state.json"
 
 _HOST_PATTERN = re.compile(r"^s(?P<number>\d+)-(?P<language>[a-z]{2,3})\.ogame\.gameforge\.com$")
 _TRUE_VALUES = {"1", "true", "yes", "on"}
@@ -50,6 +54,10 @@ class Settings:
     lobby_lang: str
     check_interval: float
     log_file: Path
+    expeditions_log: Path
+    ticks_log: Path
+    daily_dir: Path
+    metrics_state_file: Path
 
 
 def parse_universe_url(url: str) -> Universe:
@@ -95,6 +103,10 @@ def _parse_lobby_lang(raw: str) -> str:
     return value
 
 
+def _path(env: Mapping[str, str], name: str, default: str) -> Path:
+    return Path(env.get(name, default)).expanduser()
+
+
 def settings_from_env(env: Mapping[str, str]) -> Settings:
     """Build Settings from a mapping of environment variables."""
     return Settings(
@@ -106,7 +118,11 @@ def settings_from_env(env: Mapping[str, str]) -> Settings:
             "OGAME_SESSION_CHECK_INTERVAL",
             env.get("OGAME_SESSION_CHECK_INTERVAL", str(DEFAULT_CHECK_INTERVAL_SECONDS)),
         ),
-        log_file=Path(env.get("OGAME_LOG_FILE", DEFAULT_LOG_FILE)).expanduser(),
+        log_file=_path(env, "OGAME_LOG_FILE", DEFAULT_LOG_FILE),
+        expeditions_log=_path(env, "OGAME_EXPEDITIONS_LOG", DEFAULT_EXPEDITIONS_LOG),
+        ticks_log=_path(env, "OGAME_TICKS_LOG", DEFAULT_TICKS_LOG),
+        daily_dir=_path(env, "OGAME_DAILY_DIR", DEFAULT_DAILY_DIR),
+        metrics_state_file=_path(env, "OGAME_METRICS_STATE_FILE", DEFAULT_METRICS_STATE_FILE),
     )
 
 
