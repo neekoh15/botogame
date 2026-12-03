@@ -108,3 +108,31 @@ class FakeGameClient:
             )
         )
         return self._reply((POST_ACTION, component, action))
+
+
+# Path files and levels shared by the domain tests.
+RESEARCH = """
+[path]
+scope = "research"
+version = 1
+
+[[step]]
+id = "r1"
+item = "energyTechnology"
+queue = "research"
+target = 1
+"""
+
+PLANET = """
+[path]
+scope = "planet-1"
+version = 1
+
+[[step]]
+id = "b1"
+item = "metalMine"
+queue = "building"
+target = 3
+"""
+
+LAB = {"researchLaboratory": 1}

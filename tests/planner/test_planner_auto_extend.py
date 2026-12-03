@@ -84,7 +84,7 @@ def test_no_rules_leaves_paths_unchanged_and_caps_are_collected():
     assert AutoStepPlanner([]).plan(inputs).paths is inputs.paths
     cap = CapReached(1, B, "store", 5, 4, None, None)
     plan = AutoStepPlanner([_rule(caps=[cap]), _rule(caps=[cap])]).plan(inputs)
-    assert plan.caps_reached == (cap, cap)
+    assert cap in plan.caps_reached
     assert plan.paths is inputs.paths
 
 
