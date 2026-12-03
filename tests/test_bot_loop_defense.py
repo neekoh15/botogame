@@ -82,4 +82,4 @@ async def test_defense_failure_never_stops_the_tick_and_logs_once_per_type(caplo
         assert await loop.tick() == 20.0
         await loop.tick()
     assert order == ["defense", "runner"] * 2
-    assert len([r for r in caplog.records if "Defensa fallida" in r.getMessage()]) == 1
+    assert len([r for r in caplog.records if r.name == "ogame_bot.bot_loop"]) == 1

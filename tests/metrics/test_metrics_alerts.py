@@ -40,4 +40,5 @@ def test_records_carry_the_agreed_fields():
 def test_writer_failure_is_logged_not_raised(caplog):
     with caplog.at_level(logging.ERROR):
         AlertJournal(Writer(fail=True)).threat_new(THREAT, NOW)
-    assert any("diario de alertas" in r.getMessage() for r in caplog.records)
+    errors = [r for r in caplog.records if r.levelno == logging.ERROR]
+    assert [r.name for r in errors] == ["ogame_bot.metrics.alerts"]

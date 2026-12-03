@@ -99,13 +99,14 @@ async def test_threat_logged_once_journaled_and_gone_reported(caplog):
         first = await watch.check(LOCAL)
         await watch.check(LOCAL + 60)
         warnings = [r for r in caplog.records if r.levelno == logging.WARNING]
-        assert len(warnings) == 1 and "ATAQUE entrante" in warnings[0].getMessage()
+        assert len(warnings) == 1
+        assert not [r for r in caplog.records if r.levelno == logging.INFO]
         assert source.calls == ["counts", "snapshot"] * 2
         source.hostile, source.events = 0, ()
         gone = await watch.check(LOCAL + 120)
     assert [t.fleet_id for t in first.threats] == [1]
     assert journal.records == [("new", 1), ("gone", 1)]
-    assert any("desaparecio" in r.getMessage() for r in caplog.records)
+    assert len([r for r in caplog.records if r.levelno == logging.INFO]) == 1
     assert gone.threats == () and watch.threats == ()
 
 
