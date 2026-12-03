@@ -134,8 +134,8 @@ class PlanReporter:
             None,
         )
 
-    def _reason(self, planet_id: int, queue: QueueKind, item: ItemKey) -> str:
-        step = self._auto_step(planet_id, queue, item)
+    def _reason(self, planet_id: int, queue: QueueKind, item: ItemKey, level: int | None) -> str:
+        step = self._auto_step(planet_id, queue, item, level)
         return auto_reason(step, self._name) if step is not None else ""
 
     def _cap_of(self, wait: HeadWait) -> CapReached | None:
