@@ -94,3 +94,16 @@ def test_a_status_change_ends_the_backoff() -> None:
     port._status = FleetStatus(0, 10, 0, 1, {LARGE: 5})
     asyncio.run(dispatcher.advance())
     assert len(port.sent) == 2
+
+
+def test_no_astrophysics_means_no_send_even_with_slots() -> None:
+    port = FakePort(FleetStatus(0, 10, 0, 2, {LARGE: 4}), [ActionResult(ok=True)] * 2)
+    dispatcher = ExpeditionDispatcher(
+        port, ExpeditionPolicy(), HOME, CATALOG, astrophysics_level=lambda: 0
+    )
+    assert asyncio.run(dispatcher.advance()) == ()
+    assert port.sent == []
+    dispatcher = ExpeditionDispatcher(
+        port, ExpeditionPolicy(), HOME, CATALOG, astrophysics_level=lambda: 1
+    )
+    assert asyncio.run(dispatcher.advance())

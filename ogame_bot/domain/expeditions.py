@@ -185,11 +185,13 @@ class ExpeditionDispatcher:
         home_coords: Coords,
         catalog: Catalog,
         clock: Callable[[], float] = time.monotonic,
+        astrophysics_level: Callable[[], int] | None = None,
     ) -> None:
         self._port = port
         self._policy = policy
         self._catalog = catalog
         self._clock = clock
+        self._astrophysics_level = astrophysics_level
         self._target = Coords(
             home_coords.galaxy, home_coords.system, policy.position, home_coords.kind
         )
@@ -206,9 +208,11 @@ class ExpeditionDispatcher:
     async def advance(self) -> tuple[SentExpedition, ...]:
         """Plan from the current status and send each plan in order.
 
-        Sends nothing without expedition slots or while backing off a refusal. Stops this tick
+        Sends nothing without Astrophysics (when `astrophysics_level` is given), without expedition slots or while backing off a refusal. Stops this tick
         at the first refusal or game error, and returns what was already sent.
         """
+        if self._astrophysics_level is not None and self._astrophysics_level() <= 0:
+            return ()  # the game refuses expeditions without Astrophysics, whatever the slots say
         status = await self._port.fleet_status()
         if status.expeditions_max <= 0 or self._backing_off(status):
             return ()
