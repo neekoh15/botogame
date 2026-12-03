@@ -130,6 +130,7 @@ class PlanReporter:
                 s
                 for s in steps
                 if (s.planet_id, s.step.queue, s.step.item) == (planet_id, queue, item)
+                and level in (None, s.step.target)
             ),
             None,
         )
