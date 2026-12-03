@@ -122,7 +122,10 @@ def test_baseline_waits_for_the_first_successful_read_of_an_empty_ledger():
     reports = Reports(GameError("boom"), ParsedMessages((old,)))
     recorder, _, expeditions, store = _recorder(reports)
     asyncio.run(recorder.after_tick(NOW, _result(), []))
-    asyncio.run(recorder.after_tick(NOW + 60, _result(), []))
+    asyncio.run(recorder.after_tick(NOW + 60, _result(), []))  # too soon: no retry
+    assert reports.fetches == 1
+    asyncio.run(recorder.after_tick(NOW + 400, _result(), []))
+    assert reports.fetches == 2
     assert expeditions.records == [] and store.saved.seen == ["5"]
 
 

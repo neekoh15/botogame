@@ -112,9 +112,10 @@ class MetricsRecorder:
 
     def _poll_due(self, now: float) -> bool:
         """The first read always; then only while a sent expedition waits, and not too often."""
-        if self._last_poll is None or (not self._read_once and self._ledger.is_empty):
+        if self._last_poll is None:
             return True
-        return self._ledger.has_pending and now - self._last_poll >= self._poll_seconds
+        waiting = self._ledger.has_pending or (not self._read_once and self._ledger.is_empty)
+        return waiting and now - self._last_poll >= self._poll_seconds
 
     def _record_expedition(self, record: ExpeditionRecord) -> None:
         self._expeditions.write(record.to_dict())
