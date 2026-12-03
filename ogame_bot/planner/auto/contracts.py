@@ -88,8 +88,8 @@ class AutoStep:
 @dataclass(frozen=True)
 class CapReached:
     """A storage need that the configured cap forbids: the store would have to reach
-    `needed_level` but may only reach `cap`, so `for_item` level `for_level` cannot be paid. `queue` is the storage's queue (always BUILDING), not the served
-    item's."""
+    `needed_level` but may only reach `cap`, so `for_item` level `for_level` cannot be paid.
+    `queue` is the storage's queue (always BUILDING), not the served item's."""
 
     planet_id: int
     queue: QueueKind
