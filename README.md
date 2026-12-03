@@ -15,6 +15,11 @@ copy .env.example .env      # adjust if needed
 2. Start the bot:
    `uv run python -m ogame_bot`
 
+To leave it running unattended, add `--reload`: a supervisor restarts the bot (gracefully, so
+Chrome releases the profile) when `ogame_bot/**/*.py` or `paths/**/*.toml` change, and relaunches
+it with a backoff if it crashes. Ctrl+C stops the bot and the supervisor.
+`uv run python -m ogame_bot --reload`
+
 If the session drops and the token is gone, the bot stops and asks you to repeat step 1.
 
 ## Development

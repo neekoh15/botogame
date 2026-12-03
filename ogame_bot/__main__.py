@@ -3,6 +3,7 @@
 import argparse
 import asyncio
 import logging
+import signal
 import sys
 import time
 from pathlib import Path
@@ -28,6 +29,9 @@ from ogame_bot.metrics.recorder import MetricsRecorder
 from ogame_bot.metrics.store import DailyFileWriter, JsonlWriter, JsonStateStore
 from ogame_bot.planner.contracts import GameRules, UniverseParams
 from ogame_bot.planner.files.formulas_file import DEFAULT_FORMULAS_PATH, load_rules
+from ogame_bot.reload_policy import EXIT_FATAL
+from ogame_bot.reload_process import launch_bot, make_change_detector
+from ogame_bot.reload_supervisor import ReloadSupervisor
 from ogame_bot.session import SessionManager
 
 log = logging.getLogger("ogame_bot")
@@ -38,10 +42,16 @@ LOG_FORMAT = "%(asctime)s %(levelname)s %(message)s"
 
 
 def _build_parser() -> argparse.ArgumentParser:
-    return argparse.ArgumentParser(
+    parser = argparse.ArgumentParser(
         prog="ogame_bot",
         description="OGame bot: controls your Chrome profile and keeps the session alive.",
     )
+    parser.add_argument(
+        "--reload",
+        action="store_true",
+        help="restart the bot when code or paths change, and relaunch it if it crashes",
+    )
+    return parser
 
 
 def _build_bot(settings: Settings, session: SessionManager) -> BotLoop:
@@ -89,7 +99,18 @@ def _build_metrics(
     )
 
 
+def _cancel_on_stop_signals(task: asyncio.Task[None]) -> None:
+    """Turn SIGTERM/SIGINT/SIGBREAK into a cancel of the main task so the cleanup runs."""
+    loop = asyncio.get_running_loop()
+    names = ("SIGINT", "SIGTERM", "SIGBREAK")
+    for number in [getattr(signal, name) for name in names if hasattr(signal, name)]:
+        signal.signal(number, lambda *_: loop.call_soon_threadsafe(task.cancel))
+
+
 async def _run(settings: Settings) -> None:
+    task = asyncio.current_task()
+    if task is not None:
+        _cancel_on_stop_signals(task)
     session = SessionManager(settings)
     try:
         await session.start()
@@ -108,13 +129,23 @@ def _configure_logging(log_file: Path) -> None:
     )
 
 
+def _supervise() -> int:
+    """Run the bot as a child process that restarts on code changes and after crashes."""
+    settings = load_settings()
+    _configure_logging(settings.log_file)
+    supervisor = ReloadSupervisor(launch_bot, make_change_detector(), time.monotonic, time.sleep)
+    return supervisor.run()
+
+
 def main(argv: list[str] | None = None) -> int:
-    _build_parser().parse_args(argv)
+    args = _build_parser().parse_args(argv)
     try:
+        if args.reload:
+            return _supervise()
         settings = load_settings()
         _configure_logging(settings.log_file)
         asyncio.run(_run(settings))
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, asyncio.CancelledError):
         log.info("Detenido por el usuario")
     except (
         ConfigError,
@@ -123,7 +154,7 @@ def main(argv: list[str] | None = None) -> int:
         WrongUniverseError,
     ) as error:
         log.error("%s", error)
-        return 1
+        return EXIT_FATAL
     return 0
 
 
