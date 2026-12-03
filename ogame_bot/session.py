@@ -53,6 +53,8 @@ class SessionManager:
         self._browser: Browser | None = None
         self._context: BrowserContext | None = None
         self._page: Page | None = None
+        self._bot_pages: set[Page] = set()
+        """Game tabs the bot opened or adopted: the only ones it may close."""
 
     @property
     def page(self) -> Page:
@@ -86,6 +88,7 @@ class SessionManager:
         game_page = chrome_launcher.pick_game_page(pages, self._in_universe)
         if game_page is not None:
             self._page = game_page
+            self._bot_pages.add(game_page)
         else:
             self._page = pages[0] if pages else await self._context.new_page()
 
@@ -183,6 +186,7 @@ class SessionManager:
     async def _enter_via_lobby(self) -> None:
         context = self._context_or_raise()
         lobby_page = await context.new_page()
+        game_page: Page | None = None
         try:
             await lobby_page.goto(gameforge.lobby_url(self._settings.lobby_lang))
             button = lobby_page.get_by_role(
@@ -195,6 +199,8 @@ class SessionManager:
             await self._wait_in_game(game_page)
         except BaseException:
             await self._close_quietly(lobby_page)
+            if game_page is not None:
+                await self._close_quietly(game_page)
             raise
         await self._adopt_game_page(game_page, lobby_page)
 
@@ -208,11 +214,15 @@ class SessionManager:
             log.debug("No se pudo cerrar la pestana (%s)", type(error).__name__)
 
     async def _adopt_game_page(self, game_page: Page, lobby_page: Page) -> None:
-        """Work on game_page; close only the bot's own lobby and blank tabs, never the user's."""
+        """Work on game_page; close the lobby, the previous game tab if the bot owned it and
+        blank tabs, never the user's."""
         previous = self._page
         await self._close_quietly(lobby_page)
-        if previous is not None and previous is not game_page and previous.url == BLANK_URL:
-            await self._close_quietly(previous)
+        if previous is not None and previous is not game_page:
+            if previous in self._bot_pages or previous.url == BLANK_URL:
+                await self._close_quietly(previous)
+            self._bot_pages.discard(previous)
+        self._bot_pages.add(game_page)
         self._page = game_page
 
     async def _wait_in_game(self, page: Page) -> None:
