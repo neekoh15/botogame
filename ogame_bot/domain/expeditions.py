@@ -5,7 +5,8 @@ and sends; the port adapter over the real game is `live_fleet.LiveFleetPort`.
 """
 
 import logging
-from collections.abc import Mapping
+import time
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -22,6 +23,7 @@ from ogame_bot.game.contracts import (
 logger = logging.getLogger(__name__)
 
 PROBE = "espionageProbe"
+REFUSAL_BACKOFF_SECONDS = 600.0
 
 
 @dataclass(frozen=True)
@@ -170,33 +172,62 @@ def plan_expeditions(
 
 
 class ExpeditionDispatcher:
-    """Keeps the free expedition slots of one planet busy, following the policy."""
+    """Keeps the free expedition slots of one planet busy, following the policy.
+
+    After a refusal it sends nothing until the fleet status changes or `REFUSAL_BACKOFF_SECONDS`
+    pass, so a standing refusal (e.g. no Astrophysics) is not retried every tick.
+    """
 
     def __init__(
-        self, port: FleetPort, policy: ExpeditionPolicy, home_coords: Coords, catalog: Catalog
+        self,
+        port: FleetPort,
+        policy: ExpeditionPolicy,
+        home_coords: Coords,
+        catalog: Catalog,
+        clock: Callable[[], float] = time.monotonic,
+        astrophysics_level: Callable[[], int] | None = None,
     ) -> None:
         self._port = port
         self._policy = policy
         self._catalog = catalog
+        self._clock = clock
+        self._astrophysics_level = astrophysics_level
         self._target = Coords(
             home_coords.galaxy, home_coords.system, policy.position, home_coords.kind
         )
+        self._refused_status: FleetStatus | None = None
+        self._retry_at = 0.0
+
+    def _backing_off(self, status: FleetStatus) -> bool:
+        return status == self._refused_status and self._clock() < self._retry_at
+
+    def _remember_refusal(self, status: FleetStatus) -> None:
+        self._refused_status = status
+        self._retry_at = self._clock() + REFUSAL_BACKOFF_SECONDS
 
     async def advance(self) -> tuple[SentExpedition, ...]:
         """Plan from the current status and send each plan in order.
 
-        Stops this tick at the first refusal or game error; returns what was already sent.
+        Sends nothing without Astrophysics (when `astrophysics_level` is given), without
+        expedition slots or while backing off a refusal. Stops this tick at the first refusal or
+        game error, and returns what was already sent.
         """
+        if self._astrophysics_level is not None and self._astrophysics_level() <= 0:
+            return ()  # the game refuses expeditions without Astrophysics, whatever the slots say
         status = await self._port.fleet_status()
+        if status.expeditions_max <= 0 or self._backing_off(status):
+            return ()
         sent: list[SentExpedition] = []
         for plan in plan_expeditions(status, self._policy, self._catalog):
             try:
                 result = await self._port.send_expedition(plan.ships, self._target, self._policy)
             except GameActionError as err:
                 logger.warning("expedition failed: %s; ships %s", err.message, dict(plan.ships))
+                self._remember_refusal(status)
                 break
             if not result.ok:
                 logger.warning("expedition refused: %s; ships %s", result.message, dict(plan.ships))
+                self._remember_refusal(status)
                 break
             logger.info("expedition sent to %s: ships %s", self._target, dict(plan.ships))
             sent.append(SentExpedition(plan, self._target))

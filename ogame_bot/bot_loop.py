@@ -21,6 +21,8 @@ log = logging.getLogger(__name__)
 
 DEFAULT_SLEEP_SECONDS = 60.0
 MIN_SLEEP_SECONDS = 5.0
+RECOVERY_BACKOFF_SECONDS = (60.0, 120.0, 300.0, 600.0)
+"""Waits after consecutive failed recoveries; the last one repeats."""
 FATAL_ERRORS = (NotAuthenticatedError, WrongUniverseError, AccountNotFoundError)
 """Auth and account problems a retry cannot fix: the bot stops and `__main__` exits 1."""
 
@@ -35,6 +37,10 @@ def next_sleep(finishes_in: Iterable[float]) -> float:
 def queue_ends(account: Account) -> list[float]:
     """Seconds until each running job of the account finishes, as of the last refresh."""
     return [job.finishes_in for planet in account.planets.values() for job in planet.queued_jobs()]
+
+
+class RecoveryFailedError(Exception):
+    """`ensure_session` failed (lobby or game not loading); the cause is chained."""
 
 
 class PathRunner(Protocol):
@@ -96,6 +102,7 @@ class BotLoop:
         self._clock = clock
         self._sleep = sleep
         self._metrics = metrics
+        self._failed_recoveries = 0
 
     async def run(self) -> None:
         """Tick, sleep, repeat until cancelled (Ctrl+C), which ends the loop quietly."""
@@ -117,19 +124,39 @@ class BotLoop:
             raise
         except SESSION_ERRORS as error:  # no traceback: a request body may carry the token
             log.warning("Tick fallido (%s): %s", type(error).__name__, short_message(error))
-            return DEFAULT_SLEEP_SECONDS
+            return self._recovery_wait()
+        except RecoveryFailedError as error:
+            cause = error.__cause__ or error
+            log.warning("Recuperacion fallida (%s): %s", type(cause).__name__, short_message(cause))
+            return self._recovery_wait()
         except Exception:  # a failing tick must never stop the bot
             log.exception("Tick fallido; sigo en el proximo")
             return DEFAULT_SLEEP_SECONDS
+        self._failed_recoveries = 0
         return next_sleep(self._queue_ends())
+
+    def _recovery_wait(self) -> float:
+        """Seconds to wait after a failed recovery: grows with consecutive failures."""
+        steps = RECOVERY_BACKOFF_SECONDS
+        wait = steps[min(self._failed_recoveries, len(steps) - 1)]
+        self._failed_recoveries += 1
+        return wait
 
     async def _attempt(self) -> None:
         try:
             await self._tick_once()
         except SESSION_ERRORS as error:
             log.warning("Sesion o token perdido (%s); reconecto y reintento", type(error).__name__)
-            await self._session.ensure_session()
+            await self._recover()
             await self._tick_once()
+
+    async def _recover(self) -> None:
+        try:
+            await self._session.ensure_session()
+        except FATAL_ERRORS:
+            raise
+        except Exception as error:
+            raise RecoveryFailedError(type(error).__name__) from error
 
     async def _tick_once(self) -> None:
         result = await self._runner.advance(self._clock())
