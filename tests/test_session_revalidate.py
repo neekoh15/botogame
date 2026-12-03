@@ -74,12 +74,24 @@ def test_cheap_check_does_not_reload(tmp_path):
     assert logins == []
 
 
-def test_navigation_error_propagates(tmp_path):
-    page = _StalePage(GAME_URL, reload_error=PlaywrightError("net::ERR_CONNECTION_REFUSED"))
+def test_reload_error_logs_in_again(tmp_path):
+    page = _StalePage(GAME_URL, reload_error=PlaywrightError("Not attached to an active page"))
     manager, logins = _manager(tmp_path, page)
+    asyncio.run(manager.ensure_session(verify=True))
+    assert page.reloads == 1
+    assert logins == [1]
+
+
+def test_login_error_after_failed_reload_propagates(tmp_path):
+    page = _StalePage(GAME_URL, reload_error=PlaywrightError("Not attached to an active page"))
+    manager, _ = _manager(tmp_path, page)
+
+    async def _login() -> None:
+        raise PlaywrightError("net::ERR_CONNECTION_REFUSED")
+
+    manager._login = _login  # type: ignore[method-assign]
     with pytest.raises(PlaywrightError):
         asyncio.run(manager.ensure_session(verify=True))
-    assert logins == []
 
 
 def test_user_tab_is_never_reloaded(tmp_path):
