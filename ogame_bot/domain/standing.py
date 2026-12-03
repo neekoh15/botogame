@@ -22,10 +22,8 @@ from ogame_bot.domain.planet import Planet
 from ogame_bot.domain.ship_keys import CARGO_KEYS, EXPLORER, FORBIDDEN_BUILD_KEYS, HYPERSPACE_TECH
 from ogame_bot.game.contracts import FleetStatus
 from ogame_bot.game.errors import GameActionError, GameError
-from ogame_bot.planner.contracts import Amounts, PlayerClass, QueueKind, StepRef
-from ogame_bot.planner.dispatch_heads import Head, find_heads, levels_for
-from ogame_bot.planner.formulas.costs import cost_at
-from ogame_bot.planner.paths import Path
+from ogame_bot.planner.contracts import Amounts, PlayerClass, QueueKind
+from ogame_bot.planner.next_step import pending_steps
 
 logger = logging.getLogger(__name__)
 
@@ -190,38 +188,16 @@ def _reserves(account: Account) -> dict[int, Amounts]:
     that is the step after it, so the resources are there when the queue frees."""
     if account.research_path is None or account.research_planet_id not in account.planets:
         return {}
-    progress, view = account.progress(), account.world_view()
+    queued = tuple(
+        dict.fromkeys(job for planet in account.planets.values() for job in planet.queued_jobs())
+    )
+    pending = pending_steps(
+        account.rules, account.path_set(), account.progress(), account.world_view(), queued
+    )
     reserves: dict[int, Amounts] = {}
-    for head in find_heads(account.path_set(), progress, view):
-        if head.step.queue is QueueKind.SHIPYARD:
-            continue
-        cost = _next_to_start_cost(account, head, progress.done, levels_for(view, head.planet_id))
-        if cost is not None:
-            reserves[head.planet_id] = reserves.get(head.planet_id, Amounts()) + cost
+    for step in pending:
+        reserves[step.planet_id] = reserves.get(step.planet_id, Amounts()) + step.cost
     return reserves
-
-
-def _next_to_start_cost(
-    account: Account, head: Head, done: frozenset[StepRef], levels: dict[str, int]
-) -> Amounts | None:
-    """Cost of the first step from `head` on (same queue) that is neither done nor reached once
-    the job running in that queue finishes; None when the path has none left."""
-    queue = head.step.queue
-    for job in account.planet(head.planet_id).queued_jobs():
-        if job.queue is queue and job.item == head.step.item:
-            levels[job.item] = job.level_or_amount
-    path = _path_of(account, head)
-    for step in path.steps[head.index :]:
-        level = levels.get(step.item, 0)
-        if step.queue is queue and StepRef(path.scope, step.id) not in done and level < step.target:
-            return cost_at(account.rules.spec(step.item), level + 1)
-    return None
-
-
-def _path_of(account: Account, head: Head) -> Path:
-    if head.step.queue is QueueKind.RESEARCH:
-        return account.path_set().research
-    return account.path_set().planets[head.planet_id]
 
 
 def _shipyard_free(planet: Planet) -> bool:
