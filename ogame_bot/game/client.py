@@ -32,7 +32,11 @@ _READ_TOKEN_JS = "() => (typeof window.token === 'string' ? window.token : null)
 FETCH_TIMEOUT_MS = 30_000
 """A request that has not answered by then is aborted, so a hung one cannot block the tick."""
 _FETCH_JS = """async ({url, body, timeoutMs}) => {
-  const init = {signal: AbortSignal.timeout(timeoutMs), credentials: 'same-origin', headers: {'X-Requested-With': 'XMLHttpRequest'}};
+  const init = {
+    signal: AbortSignal.timeout(timeoutMs),
+    credentials: 'same-origin',
+    headers: {'X-Requested-With': 'XMLHttpRequest'},
+  };
   if (body !== null) {
     init.method = 'POST';
     init.body = body;
