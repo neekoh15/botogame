@@ -295,7 +295,8 @@ class FleetEvent:
     `fleet_id` is the id `recall_fleet` takes. `mission` is None for a mission number `Mission`
     does not know. `origin`/`target` are None when the markup does not give them. `arrival` is
     the server epoch seconds. `is_return` marks the way back; `hostile` marks foreign fleets
-    heading to the player.
+    heading to the player. `target.kind` tells planet/debris/moon. `ship_count` is the total
+    ships when the markup gives it.
     """
 
     fleet_id: int
@@ -305,3 +306,13 @@ class FleetEvent:
     arrival: int
     is_return: bool
     hostile: bool
+    ship_count: int | None = None
+
+
+@dataclass(frozen=True)
+class EventSnapshot:
+    """The event list at one moment: `server_time` (epoch s), its rows, and rows `skipped`."""
+
+    server_time: int
+    events: tuple[FleetEvent, ...]
+    skipped: int = 0

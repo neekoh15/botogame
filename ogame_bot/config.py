@@ -3,11 +3,13 @@
 import os
 import re
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlparse
 
 from dotenv import load_dotenv
+
+from ogame_bot.defense.config import DefenseConfig, DefenseMode
 
 DEFAULT_UNIVERSE_URL = (
     "https://s279-en.ogame.gameforge.com/game/index.php?page=ingame&component=overview"
@@ -61,6 +63,7 @@ class Settings:
     metrics_state_file: Path
     cdp_port: int = DEFAULT_CDP_PORT
     chrome_path: Path | None = None
+    defense: DefenseConfig = field(default_factory=DefenseConfig)
 
 
 def parse_universe_url(url: str) -> Universe:
@@ -116,6 +119,32 @@ def _parse_port(name: str, raw: str) -> int:
     return value
 
 
+def _parse_seconds(env: Mapping[str, str], name: str, default: int) -> int:
+    raw = env.get(name, str(default))
+    try:
+        return int(raw)
+    except ValueError:
+        raise ConfigError(f"{name} debe ser un entero (segundos), recibido {raw!r}") from None
+
+
+def _parse_defense(env: Mapping[str, str]) -> DefenseConfig:
+    defaults = DefenseConfig()
+    raw_mode = env.get("OGAME_DEFENSE_MODE", defaults.mode.value).strip().lower()
+    try:
+        mode = DefenseMode(raw_mode)
+    except ValueError:
+        allowed = "|".join(m.value for m in DefenseMode)
+        raise ConfigError(f"OGAME_DEFENSE_MODE debe ser {allowed}, recibido {raw_mode!r}") from None
+    act_window = _parse_seconds(env, "OGAME_DEFENSE_ACT_WINDOW_S", defaults.act_window_s)
+    depart = _parse_seconds(env, "OGAME_DEFENSE_DEPART_BEFORE_S", defaults.depart_before_s)
+    land = _parse_seconds(env, "OGAME_DEFENSE_LAND_AFTER_S", defaults.land_after_s)
+    drill = _parse_bool("OGAME_DEFENSE_DRILL", env.get("OGAME_DEFENSE_DRILL", "false"))
+    try:
+        return DefenseConfig(mode, act_window, depart, land, drill)
+    except ValueError as error:
+        raise ConfigError(str(error)) from None
+
+
 def _path(env: Mapping[str, str], name: str, default: str) -> Path:
     return Path(env.get(name, default)).expanduser()
 
@@ -143,6 +172,7 @@ def settings_from_env(env: Mapping[str, str]) -> Settings:
         metrics_state_file=_path(env, "OGAME_METRICS_STATE_FILE", DEFAULT_METRICS_STATE_FILE),
         cdp_port=_parse_port("OGAME_CDP_PORT", env.get("OGAME_CDP_PORT", str(DEFAULT_CDP_PORT))),
         chrome_path=_optional_path(env, "OGAME_CHROME_PATH"),
+        defense=_parse_defense(env),
     )
 
 
