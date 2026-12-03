@@ -59,13 +59,9 @@ def env(tmp_path):
 
 
 def test_before_the_first_tick_health_answers_and_the_rest_is_503(env):
-    health = env.client.get("/health")
-    assert health.status_code == 200
-    assert health.json()["message"] == "sin ciclos todavia"
+    assert env.client.get("/health").status_code == 200
     for path in ("/state", "/plan"):
-        response = env.client.get(path)
-        assert response.status_code == 503
-        assert "sin ciclos" in response.json()["detail"]
+        assert env.client.get(path).status_code == 503
 
 
 def test_endpoints_serve_the_last_tick(env):

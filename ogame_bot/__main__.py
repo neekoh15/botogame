@@ -12,7 +12,6 @@ from typing import TYPE_CHECKING, Any
 
 from ogame_bot.bot_loop import BotLoop, queue_ends
 from ogame_bot.config import DEBUG_API_DISABLED, ConfigError, Settings, load_settings
-from ogame_bot.debug_api.fleet_tap import FleetStatusTap
 from ogame_bot.domain.account import Account
 from ogame_bot.domain.expeditions import ExpeditionDispatcher, ExpeditionPolicy
 from ogame_bot.domain.factory import AccountWiring, load_account, load_checked_allocation
@@ -79,8 +78,7 @@ def _build_bot(settings: Settings, session: SessionManager) -> tuple[BotLoop, "D
     recorder = JsonProgressRecorder(progress_file_for(manifest_file))
     recorder.restore_into(account)
     home_id = account.research_planet_id
-    tap = FleetStatusTap(LiveFleetPort(client, catalog, home_id))
-    fleet = FleetStatusProbe(tap)
+    fleet = FleetStatusProbe(LiveFleetPort(client, catalog, home_id))
     allocation = load_checked_allocation(manifest_file, wiring)
     runner = AccountRunner(account, recorder, standing=[CargoStandingOrder(fleet, allocation)])
     dispatcher = ExpeditionDispatcher(
@@ -92,7 +90,7 @@ def _build_bot(settings: Settings, session: SessionManager) -> tuple[BotLoop, "D
     )
     metrics, daily = _build_metrics(settings, client, catalog, rules, home_id)
     plan_status = PlanReporter(account, spanish_names(), fleet.slots)
-    api = _load_debug_api(settings, account, lambda: tap.last, lambda: daily.totals.report())
+    api = _load_debug_api(settings, account, lambda: fleet.last, lambda: daily.totals.report())
     bot = BotLoop(
         runner,
         dispatcher,

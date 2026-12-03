@@ -117,6 +117,15 @@ def test_first_read_with_empty_state_is_a_baseline_not_a_record():
     assert [r["report_id"] for r in expeditions.records] == ["6"]
 
 
+def test_baseline_waits_for_the_first_successful_read_of_an_empty_ledger():
+    old = ExpeditionReport("5", ExpeditionOutcome.RESOURCES, metal=10)
+    reports = Reports(GameError("boom"), ParsedMessages((old,)))
+    recorder, _, expeditions, store = _recorder(reports)
+    asyncio.run(recorder.after_tick(NOW, _result(), []))
+    asyncio.run(recorder.after_tick(NOW + 60, _result(), []))
+    assert expeditions.records == [] and store.saved.seen == ["5"]
+
+
 def test_failing_report_read_never_breaks_the_tick_and_later_steps_still_run():
     recorder, ticks, _, _ = _recorder(Reports(GameError("boom")))
     asyncio.run(recorder.after_tick(NOW, _result(), []))

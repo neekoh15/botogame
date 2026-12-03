@@ -155,7 +155,10 @@ class DailyAccumulator:
         self.totals.add_interval(now - boundary, self._statuses)
 
     def _roll(self, new_day: date) -> None:
-        self._writer.write(self.totals.day, self.totals.report(), partial=False)
+        try:
+            self._writer.write(self.totals.day, self.totals.report(), partial=False)
+        except OSError:
+            log.exception("No pude escribir el reporte del dia %s", self.totals.day)
         self._log(self.totals)
         self.totals = DayTotals(new_day)
 

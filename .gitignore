@@ -7,3 +7,4 @@ __pycache__/
 ogame-profiles/
 profiles/
 logs/
+paths/*/progress.json

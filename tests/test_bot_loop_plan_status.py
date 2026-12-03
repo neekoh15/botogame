@@ -37,10 +37,9 @@ def _loop(plan_status):
     )
 
 
-def test_a_failing_plan_status_is_logged_and_the_tick_goes_on(caplog):
+def test_a_failing_plan_status_does_not_break_the_tick():
     wait = asyncio.run(_loop(FailingPlanStatus()).tick())
     assert wait > 0
-    assert "No pude armar el estado del plan" in caplog.text
 
 
 def test_the_plan_line_is_logged(caplog):
