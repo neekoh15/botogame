@@ -11,7 +11,12 @@ from typing import Any
 
 from ogame_bot.domain.allocation import AllocationConfig, SinkTarget
 from ogame_bot.domain.ship_keys import FORBIDDEN_BUILD_KEYS
-from ogame_bot.planner.auto.contracts import DEFAULT_FILL_RATIO, AutoConfig, EnergyConfig, StorageConfig
+from ogame_bot.planner.auto.contracts import (
+    DEFAULT_FILL_RATIO,
+    AutoConfig,
+    EnergyConfig,
+    StorageConfig,
+)
 from ogame_bot.planner.errors import DataFileError
 from ogame_bot.planner.files.manifest_file import (
     AccountManifest,
