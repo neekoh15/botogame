@@ -24,6 +24,7 @@ def _account(plan, queued=()):
         path=object(),
         coords="1:2:3",
         stock=Amounts(),
+        rate=None,
         queued_jobs=lambda: list(queued),
     )
     return SimpleNamespace(
