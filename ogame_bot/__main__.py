@@ -34,6 +34,7 @@ from ogame_bot.game.contracts import Catalog
 from ogame_bot.game.models import FleetStatus
 from ogame_bot.gameforge import AccountNotFoundError, NotAuthenticatedError, WrongUniverseError
 from ogame_bot.instance_lock import InstanceLock, lock_file_for
+from ogame_bot.keep_awake import keep_awake
 from ogame_bot.metrics.alerts import AlertJournal
 from ogame_bot.metrics.store import JsonlWriter
 from ogame_bot.metrics_wiring import build_metrics
@@ -257,7 +258,8 @@ def _run_bot() -> int:
         log.error("Ya hay un bot corriendo con este perfil")
         return EXIT_LOCKED
     try:
-        asyncio.run(_run(settings))
+        with keep_awake():
+            asyncio.run(_run(settings))
     finally:
         lock.release()
     return 0
