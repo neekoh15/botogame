@@ -1,8 +1,9 @@
-# Account research path (strict order). Goal: Astrophysics 16; v1 covers up to Astro 9 / Computer 4.
+# Account research path (strict order). Goal: Astrophysics 16; v1.1 covers up to Astro 9 /
+# Computer 10 (Nanite Factory prerequisite).
 
 [path]
 scope = "research"
-version = 1
+version = 2
 
 [[step]]
 id = "r001"
@@ -173,3 +174,46 @@ queue = "research"
 target = 4
 phase = "P4 scale"
 note = "fleet slots 5 = expedition slots"
+
+[[step]]
+id = "r023"
+item = "computerTechnology"
+queue = "research"
+target = 5
+phase = "P4 nanite"
+
+[[step]]
+id = "r024"
+item = "computerTechnology"
+queue = "research"
+target = 6
+phase = "P4 nanite"
+
+[[step]]
+id = "r025"
+item = "computerTechnology"
+queue = "research"
+target = 7
+phase = "P4 nanite"
+
+[[step]]
+id = "r026"
+item = "computerTechnology"
+queue = "research"
+target = 8
+phase = "P4 nanite"
+
+[[step]]
+id = "r027"
+item = "computerTechnology"
+queue = "research"
+target = 9
+phase = "P4 nanite"
+
+[[step]]
+id = "r028"
+item = "computerTechnology"
+queue = "research"
+target = 10
+phase = "P4 nanite"
+note = "Nanite Factory needs Computer 10"
