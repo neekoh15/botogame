@@ -86,3 +86,16 @@ def test_expedition_and_spend_totals_and_missing_income():
     assert summary["expeditions"]["avg_fill_pct"] == 50.0
     assert summary["spend"]["ships"] == {"metal": 11, "crystal": 5, "deuterium": 0}
     assert summary["income_from_mines"] is None
+
+
+def test_a_failed_day_write_still_rolls_the_day_over():
+    class Broken(FakeWriter):
+        def write(self, day, report, *, partial):
+            raise OSError("disk full")
+
+    daily = DailyAccumulator(Broken(), _at(3, 23, 55))
+    busy = [_status(QueueKind.RESEARCH, QueueState.BUSY)]
+    daily.advance(_at(3, 23, 55), busy)
+    daily.advance(_at(4, 0, 5), busy)
+    assert daily.totals.day == date(2026, 12, 4)
+    assert daily.totals.report()["queues"]["research"]["observed_seconds"] == 300

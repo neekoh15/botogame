@@ -76,6 +76,7 @@ class MetricsRecorder:
         self._daily = daily
         self._poll_seconds = poll_seconds
         self._last_poll: float | None = None
+        self._read_once = False  # a fetch has succeeded since start
 
     async def after_tick(
         self, now: float, result: TickResult, sent: Sequence[SentExpedition]
@@ -93,9 +94,10 @@ class MetricsRecorder:
     async def _poll(self, now: float) -> None:
         if not self._poll_due(now):
             return
-        first_read = self._last_poll is None
         self._last_poll = now
+        first_read = not self._read_once
         parsed = await self._reports.fetch()
+        self._read_once = True
         if parsed.skipped:
             log.warning("%d mensajes de expedicion sin id; los salto", parsed.skipped)
         if first_read and self._ledger.is_empty:  # old history is not a returning expedition
@@ -112,7 +114,8 @@ class MetricsRecorder:
         """The first read always; then only while a sent expedition waits, and not too often."""
         if self._last_poll is None:
             return True
-        return self._ledger.has_pending and now - self._last_poll >= self._poll_seconds
+        waiting = self._ledger.has_pending or (not self._read_once and self._ledger.is_empty)
+        return waiting and now - self._last_poll >= self._poll_seconds
 
     def _record_expedition(self, record: ExpeditionRecord) -> None:
         self._expeditions.write(record.to_dict())
