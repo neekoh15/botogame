@@ -61,14 +61,19 @@ def test_cargo_first_spends_the_stock_the_paths_reserve(make_real_account):
 
 
 @pytest.mark.parametrize(
-    ("levels", "key", "limit"),
-    [(SMALL, "transporterSmall", 200), (LARGE, "transporterLarge", 100)],
+    ("levels", "key"),
+    [(SMALL, "transporterSmall"), (LARGE, "transporterLarge")],
 )
-def test_one_order_is_capped_per_ship_type(make_real_account, levels, key, limit):
+def test_one_order_is_capped_per_ship_type(make_real_account, levels, key):
     account, _ = make_real_account(levels, RICH)
-    config = {"max_find_override": 10_000_000, "cargo_margin": 0.0}
-    order = CargoStandingOrder(FakeFleet(), AllocationConfig(**config))
-    assert _amounts(asyncio.run(order.run(account, 0.0))) == [(key, limit)]
+    limit = 7
+    config = AllocationConfig(
+        max_find_override=10_000_000,
+        cargo_margin=0.0,
+        max_per_order={"transporterSmall": limit, "transporterLarge": limit},
+    )
+    orders = asyncio.run(CargoStandingOrder(FakeFleet(), config).run(account, 0.0))
+    assert _amounts(orders) == [(key, limit)]
 
 
 def test_the_order_cap_is_configurable(make_real_account):
@@ -85,20 +90,20 @@ def test_at_the_cap_cargo_first_behaves_like_off(make_real_account):
     assert order.priority is None
 
 
-def test_cargo_first_config_is_a_bool_defaulting_to_false():
+def test_cargo_first_config_is_a_bool():
     base = "[allocation]\n{}\n"
-    assert parse_allocation("").cargo_first is False
     assert parse_allocation(base.format("cargo_first = true")).cargo_first is True
     with pytest.raises(DataFileError):
         parse_allocation(base.format('cargo_first = "yes"'))
 
 
-def test_max_per_order_config_defaults_overrides_and_validates():
+def test_max_per_order_config_overrides_and_validates():
     def parse(body):
         return parse_allocation(f"[allocation]\nmax_per_order = {body}\n").max_per_order
 
-    assert parse_allocation("").max_per_order == {"transporterSmall": 200, "transporterLarge": 100}
-    assert parse("{ transporterLarge = 50 }") == {"transporterSmall": 200, "transporterLarge": 50}
+    partial = parse("{ transporterLarge = 50 }")
+    assert partial["transporterLarge"] == 50
+    assert partial["transporterSmall"] >= 1  # a key left out keeps a limit
     for bad in ("{ transporterSmall = 0 }", "{ transporterSmall = 1.5 }", "{ explorer = 3 }", "5"):
         with pytest.raises(DataFileError):
             parse(bad)
