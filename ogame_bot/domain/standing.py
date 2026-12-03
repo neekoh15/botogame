@@ -187,27 +187,20 @@ def _explorer_wanted(planet: Planet, explorers_ordered: int, status: FleetStatus
 
 def _reserves(account: Account) -> dict[int, Amounts]:
     """What the paths still have to pay, by paying planet: for the research queue and each
-    planet's building queue, the cost of the first step still to start. While a job runs,
-    that is the step after it, so the resources are there when the queue frees. The whole
-    batch of auto shipyard steps (satellites) is reserved too."""
+    planet's building queue, the cost of the first base-path step still to start (while a job
+    runs, the step after it, so the resources are there when the queue frees). An auto building
+    step at the head of the extended paths, such as a storage, is reserved on top of it."""
     if account.research_path is None or account.research_planet_id not in account.planets:
         return {}
-    pending = pending_steps(
-        account.rules,
-        account.path_set(),
-        account.progress(),
-        account.world_view(),
-        account.queued_jobs(),
-    )
+    rules, view, queued = account.rules, account.world_view(), account.queued_jobs()
+    progress = account.progress()
+    steps = pending_steps(rules, account.base_path_set(), progress, view, queued)
+    if account.auto_plan() is not None:
+        extended = pending_steps(rules, account.path_set(), progress, view, queued)
+        steps += tuple(step for step in extended if is_auto(step.ref))
     reserves: dict[int, Amounts] = {}
-    for step in pending:
+    for step in steps:
         reserves[step.planet_id] = reserves.get(step.planet_id, Amounts()) + step.cost
-    plan = account.auto_plan()
-    for auto in plan.steps if plan is not None else ():
-        ship = account.planets[auto.planet_id].ships.get(auto.step.item)
-        if auto.step.queue is QueueKind.SHIPYARD and ship is not None:
-            cost = ship.cost(auto.step.target)
-            reserves[auto.planet_id] = reserves.get(auto.planet_id, Amounts()) + cost
     return reserves
 
 
