@@ -111,14 +111,18 @@ class PlanReporter:
         running = self._running(now, result, accepted, planet_id, queue)
         if running is not None:
             what = self._what(running.item, running.amount, queue)
-            reason = self._reason(planet_id, queue, running.item)
+            # a running shipyard batch may be smaller than the step's target, so it has no level
+            level = None if queue is QueueKind.SHIPYARD else running.amount
+            reason = self._reason(planet_id, queue, running.item, level)
             return QueueEntry(label, what, finishes_at=running.finishes_at, reason=reason)
         wait = next((w for w in result.waits if (w.planet_id, w.queue) == (planet_id, queue)), None)
         if wait is None:
             return QueueEntry(label, text=self._idle_text(queue))
         return self._waiting_entry(label, wait)
 
-    def _auto_step(self, planet_id: int, queue: QueueKind, item: ItemKey) -> AutoStep | None:
+    def _auto_step(
+        self, planet_id: int, queue: QueueKind, item: ItemKey, level: int | None
+    ) -> AutoStep | None:
         plan = self._account.auto_plan()
         steps = plan.steps if plan is not None else ()
         return next(
@@ -175,7 +179,7 @@ class PlanReporter:
                 what,
                 missing=wait.cost - wait.stock,
                 rate=self._estimator.rate(wait.planet_id),
-                reason=self._reason(wait.planet_id, wait.queue, wait.item),
+                reason=self._reason(wait.planet_id, wait.queue, wait.item, wait.level),
             )
         if wait.wait is WaitReason.REQUIREMENTS:
             return QueueEntry(label, text=f"{what} (requiere {self._requirements(wait)})")

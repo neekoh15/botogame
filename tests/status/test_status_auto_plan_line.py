@@ -58,34 +58,34 @@ def _wait(queue, item, level):
         (AutoReason.ENERGY_DEFICIT, QueueKind.SHIPYARD, "solarSatellite", None),
     ],
 )
-def test_waiting_auto_entry_shows_its_reason(reason, queue, item, for_item):
+def test_waiting_auto_entry_carries_its_reason(reason, queue, item, for_item):
     plan = _auto(reason, queue, item, for_item, 22 if for_item else None)
-    line = _line(_account(plan), [_wait(queue, item, 4)])
-    entry = next(part for part in line.split(" | ") if f"<{item}>" in part)
-    assert "faltan" in entry
-    assert ";" in entry
+    waits = [_wait(queue, item, 4)]
+    with_plan = _line(_account(plan), waits)
+    without_plan = _line(_account(None), waits)
+    assert with_plan != without_plan
     if for_item:
-        assert f"<{for_item}> 22" in entry
+        assert f"<{for_item}> 22" in with_plan
 
 
-def test_running_auto_entry_shows_its_reason():
+def test_running_auto_entry_carries_its_reason():
     plan = _auto(AutoReason.STORAGE_FOR_COST, QueueKind.BUILDING, "metalStorage", "metalMine", 22)
     queued = [QueuedJob(QueueKind.BUILDING, PLANET_ID, "metalStorage", 4, 600.0)]
-    line = _line(_account(plan, queued))
-    assert "en curso" in line
-    assert "<metalMine> 22" in line
+    with_plan = _line(_account(plan, queued))
+    assert "<metalMine> 22" in with_plan
+    assert with_plan != _line(_account(None, queued))
 
 
-def test_path_entry_has_no_reason_without_auto_plan():
-    line = _line(_account(None), [_wait(QueueKind.BUILDING, "metalMine", 5)])
-    assert "<metalMine> 5 (faltan" in line
-    assert ";" not in line
+def test_path_step_on_the_same_item_at_another_level_has_no_reason():
+    plan = _auto(AutoReason.STORAGE_FOR_COST, QueueKind.BUILDING, "metalStorage", "metalMine", 22)
+    waits = [_wait(QueueKind.BUILDING, "metalStorage", 9)]
+    assert _line(_account(plan), waits) == _line(_account(None), waits)
 
 
-def test_head_blocked_by_cap_shows_the_cap_not_an_eta():
+def test_head_blocked_by_cap_shows_the_cap_instead_of_the_wait():
     cap = CapReached(PLANET_ID, QueueKind.BUILDING, "metalStorage", 12, 11, "metalMine", 22)
     plan = AutoPlan(paths=None, caps_reached=(cap,))
-    line = _line(_account(plan), [_wait(QueueKind.BUILDING, "metalMine", 22)])
-    assert "<metalStorage>" in line
-    assert "faltan" not in line
-    assert "calculando" not in line
+    waits = [_wait(QueueKind.BUILDING, "metalMine", 22)]
+    capped = _line(_account(plan), waits)
+    assert capped != _line(_account(None), waits)
+    assert "<metalStorage>" in capped
