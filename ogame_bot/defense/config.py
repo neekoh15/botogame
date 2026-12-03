@@ -22,7 +22,8 @@ class DefenseMode(StrEnum):
 class DefenseConfig:
     """Act within `act_window_s` of impact; depart `depart_before_s` before, land after.
 
-    `land_after_s` is the landing delay after impact. Raises ValueError when the window is not positive or a timing is outside 120..300.
+    `land_after_s` is the landing delay after impact. Raises ValueError when the window is not
+    positive or a timing is outside 120..300.
     """
 
     mode: DefenseMode = DefenseMode.DETECT
