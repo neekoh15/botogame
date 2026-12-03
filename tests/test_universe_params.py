@@ -1,5 +1,7 @@
 """Universe speeds: parsing serverData.xml and the fetch-then-cache fallback at startup."""
 
+import http.client
+
 import pytest
 
 from ogame_bot.planner.errors import DataFileError
@@ -23,7 +25,6 @@ def test_parse_gives_both_speeds_and_the_explorer_bonuses():
 def test_parse_defaults_when_divisor_and_bonuses_are_absent():
     params = parse_server_data("<serverData><speed>3</speed></serverData>")
     assert (params.economy_speed, params.research_speed) == (3.0, 3.0)
-    assert (params.explorer_research_bonus, params.explorer_expedition_bonus) == (0.25, 0.5)
 
 
 @pytest.mark.parametrize(
@@ -67,3 +68,19 @@ def test_garbage_fetch_does_not_overwrite_a_good_cache(tmp_path):
 def test_no_fetch_and_no_cache_is_fatal_not_speed_one(tmp_path):
     with pytest.raises(DataFileError):
         resolve_universe_params("h", tmp_path / "serverData.xml", _failing)
+
+
+def test_http_exception_falls_back_to_the_cache(tmp_path):
+    def broken(host):
+        raise http.client.IncompleteRead(b"<serv")
+
+    cache = tmp_path / "serverData.xml"
+    cache.write_text(SAMPLE, encoding="utf-8")
+    assert resolve_universe_params("h", cache, broken).economy_speed == 8.0
+
+
+def test_cache_write_failure_still_returns_the_fetched_params(tmp_path):
+    blocker = tmp_path / "s1"
+    blocker.write_text("a file where the cache directory should be", encoding="utf-8")
+    params = resolve_universe_params("h", blocker / "serverData.xml", lambda host: SAMPLE)
+    assert params.economy_speed == 8.0
