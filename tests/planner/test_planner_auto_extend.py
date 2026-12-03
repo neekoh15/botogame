@@ -93,3 +93,31 @@ def test_other_planets_are_untouched():
     plan = AutoStepPlanner([_rule(_auto("store", 2, planet_id=2))]).plan(inputs)
     assert _ids(plan, 1) == ["a"]
     assert _ids(plan, 2) == ["auto.store.2", "a"]
+
+
+def _economy(item, target, planet_id=1) -> AutoStep:
+    step = PathStep(auto_step_id(item, target), item, B, target)
+    return AutoStep(planet_id, step, AutoReason.ECONOMY_PULL_FORWARD)
+
+
+def test_economy_step_dropped_when_earlier_rule_kept_a_building_step():
+    steps = [PathStep("a", "mine", B, 2)]
+    plan = AutoStepPlanner([_rule(_auto("store", 2)), _rule(_economy("mine", 3))]).plan(
+        _inputs(steps)
+    )
+    assert _ids(plan) == ["auto.store.2", "a"]
+
+
+def test_economy_step_kept_without_building_step_or_for_other_planet():
+    steps = [PathStep("a", "mine", B, 2)]
+    alone = AutoStepPlanner([_rule(_economy("mine", 3))]).plan(_inputs(steps))
+    assert _ids(alone) == ["auto.mine.3", "a"]
+    other = AutoStepPlanner([_rule(_auto("store", 2, planet_id=2)), _rule(_economy("mine", 3))])
+    assert len(other.plan(_inputs(steps, planets=(1, 2))).steps) == 2
+
+
+def test_economy_step_kept_after_shipyard_step():
+    plan = AutoStepPlanner([_rule(_auto("sat", 3, S)), _rule(_economy("mine", 3))]).plan(
+        _inputs([PathStep("a", "mine", B, 2)])
+    )
+    assert len(plan.steps) == 2

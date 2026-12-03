@@ -34,12 +34,29 @@ class EnergyConfig:
     enabled: bool = True
 
 
+SECONDS_PER_MINUTE = 60
+
+
+@dataclass(frozen=True)
+class EconomyConfig:
+    """Economy pull-forward rule settings: how many minutes a waiting head may be delayed."""
+
+    enabled: bool = True
+    tolerance_minutes: float = 0.0
+
+    @property
+    def tolerance_seconds(self) -> float:
+        """The tolerated delay of a waiting head, in seconds."""
+        return self.tolerance_minutes * SECONDS_PER_MINUTE
+
+
 @dataclass(frozen=True)
 class AutoConfig:
     """Which auto rules are on; a rule with no config is off."""
 
     storage: StorageConfig | None = None
     energy: EnergyConfig | None = None
+    economy: EconomyConfig | None = None
 
 
 @dataclass(frozen=True)
@@ -59,6 +76,7 @@ class AutoReason(StrEnum):
     STORAGE_FOR_COST = "storage_for_cost"
     STORAGE_FILLING = "storage_filling"
     ENERGY_DEFICIT = "energy_deficit"
+    ECONOMY_PULL_FORWARD = "economy_pull_forward"
 
 
 @dataclass(frozen=True)
@@ -82,13 +100,14 @@ class AutoInputs:
 @dataclass(frozen=True)
 class AutoStep:
     """A step a rule asks to add on `planet_id`. `for_item` / `for_level` name the path step
-    it serves, when there is one."""
+    it serves, when there is one. `saved_seconds` is the time an economy step saves, when known."""
 
     planet_id: int
     step: PathStep
     reason: AutoReason
     for_item: ItemKey | None = None
     for_level: int | None = None
+    saved_seconds: float | None = None
 
 
 @dataclass(frozen=True)

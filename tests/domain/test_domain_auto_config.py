@@ -52,3 +52,30 @@ def test_path_step_with_auto_id_is_refused() -> None:
     )
     with pytest.raises(DataFileError):
         parse_path(text)
+
+
+def test_economy_table_missing_is_off_and_empty_takes_defaults() -> None:
+    assert parse_auto_config('player_class = "collector"').economy is None
+    economy = parse_auto_config("[economy]").economy
+    assert economy is not None and economy.enabled is True
+    assert economy.tolerance_seconds == 0
+
+
+def test_economy_parses_tolerance_minutes_as_seconds() -> None:
+    economy = parse_auto_config("[economy]\nenabled = false\ntolerance_minutes = 1.5").economy
+    assert economy is not None and economy.enabled is False
+    assert economy.tolerance_seconds == 90
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "[economy]\ntolerance_minutes = -1",
+        "[economy]\ntolerance_minutes = true",
+        "[economy]\nenabled = 1",
+        "[economy]\nother = 1",
+    ],
+)
+def test_invalid_economy_table_raises(text: str) -> None:
+    with pytest.raises(DataFileError):
+        parse_auto_config(text)
