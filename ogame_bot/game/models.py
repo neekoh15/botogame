@@ -75,8 +75,21 @@ class Cost:
 
 
 @dataclass(frozen=True)
+class PerResource:
+    """One number per tradable resource (a storage capacity, or a production per second)."""
+
+    metal: float = 0.0
+    crystal: float = 0.0
+    deuterium: float = 0.0
+
+
+@dataclass(frozen=True)
 class Resources:
-    """What a planet holds (or what a fleet carries). Optional resources are None when unknown."""
+    """What a planet holds (or what a fleet carries). Optional resources are None when unknown.
+
+    `storage` is the capacity of each store and `production` the income per second, both
+    None when the game did not report them.
+    """
 
     metal: int = 0
     crystal: int = 0
@@ -84,6 +97,8 @@ class Resources:
     energy: int = 0
     food: int | None = None
     population: int | None = None
+    storage: PerResource | None = None
+    production: PerResource | None = None
 
     def covers(self, cost: Cost) -> bool:
         """True if metal, crystal and deuterium are each at least the cost (energy ignored)."""
