@@ -8,13 +8,22 @@ import logging
 from typing import Protocol
 
 from ogame_bot.domain.account import Account
+from ogame_bot.domain.allocation import (
+    AllocationConfig,
+    max_find_total,
+    ship_capacity,
+    ships_to_cap,
+    surplus,
+    target_capacity,
+)
 from ogame_bot.domain.items import ShipType
 from ogame_bot.domain.path_runner import ExecutedOrder
 from ogame_bot.domain.planet import Planet
-from ogame_bot.domain.ship_keys import CARGO_KEYS, EXPLORER
+from ogame_bot.domain.ship_keys import CARGO_KEYS, EXPLORER, FORBIDDEN_BUILD_KEYS, HYPERSPACE_TECH
 from ogame_bot.game.contracts import FleetStatus
 from ogame_bot.game.errors import GameActionError, GameError
-from ogame_bot.planner.contracts import Amounts, QueueKind
+from ogame_bot.planner.contracts import Amounts, PlayerClass, QueueKind
+from ogame_bot.planner.dispatch_heads import Head, find_heads
 
 logger = logging.getLogger(__name__)
 
@@ -34,21 +43,33 @@ class FleetStatusSource(Protocol):
 
 class CargoStandingOrder:
     """Per planet, once Astrophysics >= 1 and the shipyard is free: top up pathfinders to the
-    expedition slots, then build as many cargo ships as the remaining stock affords.
+    expedition slots, then spend only what the paths do not need on cargo ships, then on the
+    shipyard sinks.
+
+    Pathfinders come first and take what they need. Of what is left, the cost of the next
+    unstarted research step and of this planet's next unstarted building step is kept back
+    (the reserve); cargo and sinks spend the rest. Cargo stops once the account's docked cargo
+    capacity reaches expedition slots x max find x (1 + margin); only then do the sinks run,
+    in list order, each up to its target amount on that planet.
 
     Slots come from `fleet`, which reads the research (home) planet: only that planet tops up
-    pathfinders, from its own docked count and the in-flight expeditions. Other planets build
-    cargo only.
+    pathfinders, from its own docked count and the in-flight expeditions. Cargo ships out on
+    a mission are not visible (`FleetStatus.ships` is what is docked), so they do not count
+    toward the cap.
     """
 
-    def __init__(self, fleet: FleetStatusSource) -> None:
+    def __init__(self, fleet: FleetStatusSource, allocation: AllocationConfig | None = None):
         self._fleet = fleet
+        self._allocation = allocation or AllocationConfig()
 
     async def run(self, account: Account, now: float) -> tuple[ExecutedOrder, ...]:
         """Orders the game accepted this tick."""
         astro = account.research.get(ASTROPHYSICS)
         if astro is None or astro.level < 1:
             return ()
+        status = await self._status()
+        cap = _CargoCap.of(account, self._allocation, status)
+        heads = _unstarted_heads(account)
         orders: list[ExecutedOrder] = []
         explorers_ordered = 0
         for planet in account.planets.values():
@@ -57,29 +78,134 @@ class CargoStandingOrder:
             stock = planet.stock
             wanted = 0
             if planet.id == account.research_planet_id:  # the planet `fleet` reads
-                wanted = await self._explorer_wanted(planet, explorers_ordered)
+                wanted = _explorer_wanted(planet, explorers_ordered, status)
             pathfinders = await _place(planet, EXPLORER, wanted, stock)
             if pathfinders is not None:
                 orders.append(pathfinders)
                 stock = stock - planet.ships[EXPLORER].cost(pathfinders.amount)
                 explorers_ordered += pathfinders.amount
-            cargo_key = _cargo_key(planet)
-            cargo = await _place(planet, cargo_key, None, stock) if cargo_key else None
-            if cargo is not None:
-                orders.append(cargo)
+            available = surplus(stock, _reserve(account, planet, heads))
+            orders.extend(await self._spend(planet, available, cap))
         return tuple(orders)
 
-    async def _explorer_wanted(self, planet: Planet, explorers_ordered: int) -> int:
-        explorer = planet.ships.get(EXPLORER)
-        if explorer is None or not explorer.requirements_met():
-            return 0
+    async def _status(self) -> FleetStatus | None:
         try:
-            status = await self._fleet.fleet_status()
+            return await self._fleet.fleet_status()
         except GameError as exc:
-            logger.warning("standing: fleet status unreadable, no pathfinder top-up: %s", exc)
-            return 0
+            logger.warning("standing: fleet status unreadable, no pathfinders or cargo: %s", exc)
+            return None
+
+    async def _spend(
+        self, planet: Planet, available: Amounts, cap: "_CargoCap"
+    ) -> list[ExecutedOrder]:
+        """Cargo up to the cap, then the sinks, all within `available`."""
+        orders: list[ExecutedOrder] = []
+        cargo_key = _cargo_key(planet)
+        if cargo_key is None or not cap.known:
+            return orders
+        per_ship = cap.per_ship(planet, cargo_key)
+        cargo = await _place(planet, cargo_key, cap.missing(per_ship), available)
+        if cargo is not None:
+            orders.append(cargo)
+            available = available - planet.ships[cargo_key].cost(cargo.amount)
+            cap.add_ordered(cargo.amount * per_ship)
+        if cap.missing(per_ship) > 0:
+            return orders
+        for sink in self._allocation.shipyard_sinks:
+            order = await _fill_sink(planet, sink.key, sink.amount, available)
+            if order is not None:
+                orders.append(order)
+                available = available - planet.ships[sink.key].cost(order.amount)
+        return orders
+
+
+class _CargoCap:
+    """The account-wide cargo saturation cap and the capacity owned or ordered so far."""
+
+    def __init__(self, target: float | None, owned: float, hyperspace_level: int) -> None:
+        self._target = target
+        self._capacity = owned
+        self._hyperspace = hyperspace_level
+
+    @classmethod
+    def of(
+        cls, account: Account, config: AllocationConfig, status: FleetStatus | None
+    ) -> "_CargoCap":
+        hyperspace = account.research.get(HYPERSPACE_TECH)
+        level = hyperspace.level if hyperspace is not None else 0
+        owned = sum(
+            ship.amount * ship_capacity(ship.spec.cargo, level)
+            for planet in account.planets.values()
+            for key, ship in planet.ships.items()
+            if key in CARGO_KEYS
+        )
+        if status is None:
+            return cls(None, owned, level)
         slots = min(status.expeditions_max, status.fleets_max)
-        return slots - (explorer.amount + status.expeditions_used + explorers_ordered)
+        bonus = (
+            account.rules.universe.explorer_expedition_bonus
+            if account.player_class is PlayerClass.DISCOVERER
+            else 0.0
+        )
+        find = max_find_total(config, account.rules.universe.economy_speed, bonus)
+        return cls(target_capacity(slots, find, config.cargo_margin), owned, level)
+
+    @property
+    def known(self) -> bool:
+        """False when the slots could not be read, so there is no cap to build towards."""
+        return self._target is not None
+
+    def per_ship(self, planet: Planet, key: str) -> int:
+        """Cargo of one ship `key`, Hyperspace Technology included."""
+        return ship_capacity(planet.ships[key].spec.cargo, self._hyperspace)
+
+    def missing(self, per_ship: int) -> int:
+        """Whole ships of `per_ship` capacity that still fit under the cap."""
+        if self._target is None:
+            return 0
+        return ships_to_cap(self._capacity, self._target, per_ship)
+
+    def add_ordered(self, capacity: float) -> None:
+        """Count cargo ordered this tick, so the next planet does not order it again."""
+        self._capacity += capacity
+
+
+def _explorer_wanted(planet: Planet, explorers_ordered: int, status: FleetStatus | None) -> int:
+    explorer = planet.ships.get(EXPLORER)
+    if status is None or explorer is None or not explorer.requirements_met():
+        return 0
+    slots = min(status.expeditions_max, status.fleets_max)
+    return slots - (explorer.amount + status.expeditions_used + explorers_ordered)
+
+
+def _unstarted_heads(account: Account) -> list[Head]:
+    """The research and building queue heads whose job is not already in its queue."""
+    if account.research_path is None or account.research_planet_id not in account.planets:
+        return []
+    heads = find_heads(account.path_set(), account.progress(), account.world_view())
+    return [h for h in heads if h.step.queue is not QueueKind.SHIPYARD and not _running(account, h)]
+
+
+def _running(account: Account, head: Head) -> bool:
+    jobs = account.planet(head.planet_id).queued_jobs()
+    return any(j.queue is head.step.queue and j.item == head.step.item for j in jobs)
+
+
+def _reserve(account: Account, planet: Planet, heads: list[Head]) -> Amounts:
+    """What the paths still have to pay `planet`: the next research step if `planet` runs
+    research, plus its own next building step."""
+    reserve = Amounts()
+    for head in heads:
+        if head.planet_id != planet.id:
+            continue
+        item = (
+            account.research.get(head.step.item)
+            if head.step.queue is QueueKind.RESEARCH
+            else planet.buildings.get(head.step.item)
+        )
+        if item is not None:
+            reserve = reserve + item.next_cost()
+    return reserve
 
 
 def _shipyard_free(planet: Planet) -> bool:
@@ -107,6 +233,16 @@ def _affordable(ship: ShipType, stock: Amounts) -> int:
         if need > 0
     ]
     return min(limits, default=0)
+
+
+async def _fill_sink(
+    planet: Planet, key: str, target: int, available: Amounts
+) -> ExecutedOrder | None:
+    """Build up to `target` of `key` on `planet`, within `available`."""
+    ship = planet.ships.get(key)
+    if key in FORBIDDEN_BUILD_KEYS or ship is None or not ship.requirements_met():
+        return None
+    return await _place(planet, key, target - ship.amount, available)
 
 
 async def _place(
