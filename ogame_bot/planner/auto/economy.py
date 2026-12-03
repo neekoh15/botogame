@@ -8,6 +8,7 @@ from ogame_bot.planner.auto.contracts import (
     AutoReason,
     AutoStep,
     EconomyConfig,
+    PlanetEconomy,
     RuleOutput,
 )
 from ogame_bot.planner.auto.economy_candidates import (
@@ -20,10 +21,11 @@ from ogame_bot.planner.auto.economy_heads import EconomyWorld, economy_world
 from ogame_bot.planner.auto.economy_sim import Boost, ready_times
 from ogame_bot.planner.dispatch_heads import levels_for
 from ogame_bot.planner.formulas.durations import DurationContext, duration_seconds
+from ogame_bot.planner.formulas.energy import energy_output
 from ogame_bot.planner.formulas.mine_gain import mine_rate_increase
-from ogame_bot.planner.formulas.solar_gain import solar_rate_increase
+from ogame_bot.planner.formulas.solar_gain import EnergySupply, solar_rate_increase
 from ogame_bot.planner.paths import PathStep, StepRef, auto_step_id
-from ogame_bot.planner.specs import GameRules
+from ogame_bot.planner.specs import GameRules, ItemSpec
 from ogame_bot.planner.states import Amounts, QueueKind
 
 _WAIT_DECIMALS = 3
@@ -104,9 +106,9 @@ class EconomyRule:
         item = candidate.step.item
         spec = self.rules.spec(item)
         if item == self.rules.constants.solar_plant_key:
-            return solar_rate_increase(
-                self.rules, spec, candidate.level, economy.energy, economy.rate
-            )
+            other = _other_energy(spec, candidate.level - 1, economy)
+            supply = EnergySupply(economy.energy, other)
+            return solar_rate_increase(self.rules, spec, candidate.level, supply, economy.rate)
         return mine_rate_increase(self.rules, spec, candidate.level, economy.rate)
 
     def _outcome(
@@ -157,3 +159,11 @@ class EconomyRule:
 
 def _step_of(inputs: AutoInputs, planet_id: int, ref: StepRef) -> PathStep:
     return next(s for s in inputs.paths.planets[planet_id].steps if s.id == ref.step_id)
+
+
+def _other_energy(plant: ItemSpec, level: int, economy: PlanetEconomy) -> int:
+    """Energy per hour the planet makes besides its solar plant at `level`; 0 when the total
+    is unknown."""
+    if economy.energy_produced is None:
+        return 0
+    return max(0, economy.energy_produced - energy_output(plant, level))
