@@ -8,3 +8,4 @@ ogame-profiles/
 profiles/
 logs/
 paths/*/progress.json
+paths/*/serverData.xml
