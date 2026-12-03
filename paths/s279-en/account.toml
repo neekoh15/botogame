@@ -4,6 +4,14 @@ research_planet_id = 33681958
 research_path_file = "research.toml"
 head_order = ["research", "building", "shipyard"]
 
+# Cargo allocation (from Astrophysics 1): cargo spends only what the paths do not need, up to
+# slots x max find x (1 + cargo_margin) of cargo capacity. Every key is optional.
+[allocation]
+top_score = 178_000_000   # top-1 score of the universe: sets the expedition find tier
+cargo_margin = 0.1        # spare capacity above the max find
+# max_find_override = 120_000_000   # metal max find of one expedition, replaces the computed one
+shipyard_sinks = []       # after the cargo cap, in order: { key = "recycler", amount = 10 }
+
 [[planet]]
 id = 33681958
 coords = "2:77:11"

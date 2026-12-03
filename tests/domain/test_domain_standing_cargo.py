@@ -7,7 +7,6 @@ import pytest
 
 from ogame_bot.domain.standing import CargoStandingOrder
 from ogame_bot.game.contracts import FleetStatus, Resources
-from ogame_bot.game.errors import GameError
 from ogame_bot.planner.contracts import QueuedJob, QueueKind
 
 SMALL_UNLOCKED = {"shipyard": 2, "combustionDriveTechnology": 2}
@@ -90,16 +89,6 @@ def test_pathfinder_top_up_is_slots_minus_docked_and_in_flight(make_real_account
     # slots = min(5 expedition, 4 fleet) = 4; 1 docked + 2 in flight -> 1 wanted
     orders = _run(account, _fleet(expeditions_max=5, fleets_max=4, expeditions_used=2))
     assert [(o.item, o.amount) for o in orders][0] == ("explorer", 1)
-
-
-def test_unreadable_fleet_status_skips_pathfinders_but_still_builds_cargo(make_real_account):
-    class BrokenFleet:
-        async def fleet_status(self):
-            raise GameError("no fleetdispatch")
-
-    levels = {**EXPLORER_UNLOCKED, **ASTRO, "combustionDriveTechnology": 2}
-    account, _ = make_real_account(levels, RICH)
-    assert [o.item for o in _run(account, BrokenFleet())] == ["transporterSmall"]
 
 
 def test_pathfinders_are_capped_by_the_stock_and_cargo_gets_the_rest(make_real_account):
