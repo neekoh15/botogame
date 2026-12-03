@@ -11,7 +11,7 @@ from ogame_bot.domain.account import Account
 from ogame_bot.domain.path_runner import TickResult
 from ogame_bot.domain.standing import ASTROPHYSICS
 from ogame_bot.planner.auto.contracts import AutoStep, CapReached
-from ogame_bot.planner.contracts import ItemKey, QueueKind, StepRef, WaitReason
+from ogame_bot.planner.contracts import Amounts, ItemKey, QueueKind, StepRef, WaitReason
 from ogame_bot.status.auto_reason import auto_reason, cap_text
 from ogame_bot.status.fleet_probe import ExpeditionSlots
 from ogame_bot.status.head_wait import HeadWait
@@ -179,12 +179,21 @@ class PlanReporter:
                 label,
                 what,
                 missing=wait.cost - wait.stock,
-                rate=self._estimator.rate(wait.planet_id),
+                rate=self._income(wait),
                 reason=self._reason(wait.planet_id, wait.queue, wait.item, wait.level),
             )
         if wait.wait is WaitReason.REQUIREMENTS:
             return QueueEntry(label, text=f"{what} (requiere {self._requirements(wait)})")
         return QueueEntry(label, text=f"{what} ({_WAIT_TEXT.get(wait.wait, 'en espera')})")
+
+    def _income(self, wait: HeadWait) -> Amounts | None:
+        """Income per second of the planet that pays: the live rate the game reports, else the
+        estimate from observed stock. The research queue is paid by the research planet."""
+        paying = (
+            self._account.research_planet_id if wait.queue is QueueKind.RESEARCH else wait.planet_id
+        )
+        live = self._account.planet(paying).rate
+        return live if live is not None else self._estimator.rate(paying)
 
     def _requirements(self, wait: HeadWait) -> str:
         needs = ", ".join(f"{self._name(key)} {level}" for key, level in wait.requirements.items())
