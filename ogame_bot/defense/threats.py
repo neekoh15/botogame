@@ -22,8 +22,8 @@ def _spot(coords: Coords) -> tuple[int, int, int]:
     return (coords.galaxy, coords.system, coords.position)
 
 
-def _aimed_at(event: FleetEvent, spots: set[tuple[int, int, int]]) -> bool:
-    return event.target is not None and _spot(event.target) in spots
+def _aimed_at(target: Coords | None, spots: set[tuple[int, int, int]]) -> bool:
+    return target is not None and _spot(target) in spots
 
 
 def _threat_kind(event: FleetEvent) -> ThreatKind | None:
@@ -40,16 +40,16 @@ def _resolve_target(event: FleetEvent, homes: list[Coords]) -> Coords | None:
     return event.target
 
 
-def _classify(event: FleetEvent, spots: set[tuple[int, int, int]]) -> ThreatKind | None:
+def _classify(
+    event: FleetEvent, target: Coords | None, spots: set[tuple[int, int, int]]
+) -> ThreatKind | None:
     """Kind of threat, or None. The event list only shows fleets that involve us, so any
     hostile row counts even when its mission or target is unrecognized."""
     if event.hostile:
-        if not _aimed_at(event, spots):
-            logger.warning(
-                "hostile fleet %s targets no home coords: %s", event.fleet_id, event.target
-            )
+        if not _aimed_at(target, spots):
+            logger.warning("hostile fleet %s targets no home coords: %s", event.fleet_id, target)
         return _threat_kind(event) or ThreatKind.OTHER
-    return _threat_kind(event) if _aimed_at(event, spots) else None
+    return _threat_kind(event) if _aimed_at(target, spots) else None
 
 
 def find_threats(snapshot: EventSnapshot, home: Iterable[Coords]) -> tuple[Threat, ...]:
@@ -64,7 +64,8 @@ def find_threats(snapshot: EventSnapshot, home: Iterable[Coords]) -> tuple[Threa
     for event in snapshot.events:
         if event.is_return:
             continue
-        kind = _classify(event, spots)
+        target = _resolve_target(event, homes)
+        kind = _classify(event, target, spots)
         if kind is None:
             continue
         threats.append(
@@ -72,7 +73,7 @@ def find_threats(snapshot: EventSnapshot, home: Iterable[Coords]) -> tuple[Threa
                 fleet_id=event.fleet_id,
                 kind=kind,
                 origin=event.origin,
-                target=_resolve_target(event, homes),
+                target=target,
                 arrival=event.arrival,
                 observed_server_time=snapshot.server_time,
                 seconds_to_impact=float(event.arrival - snapshot.server_time),
@@ -88,5 +89,7 @@ def own_landings(snapshot: EventSnapshot, home: Iterable[Coords]) -> tuple[Fleet
     Outbound deploys from another planet are not covered.
     """
     spots = {_spot(c) for c in home}
-    landings = [e for e in snapshot.events if e.is_return and not e.hostile and _aimed_at(e, spots)]
+    landings = [
+        e for e in snapshot.events if e.is_return and not e.hostile and _aimed_at(e.target, spots)
+    ]
     return tuple(sorted(landings, key=lambda e: (e.arrival, e.fleet_id)))

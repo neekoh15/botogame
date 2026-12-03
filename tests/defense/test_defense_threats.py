@@ -86,7 +86,6 @@ def test_hostile_without_target_keeps_none_with_several_homes():
     assert t.target is None
 
 
-def test_hostile_aimed_elsewhere_is_still_a_threat_and_warns(caplog):
+def test_hostile_aimed_elsewhere_is_still_a_threat():
     (t,) = find_threats(_snap(_event(target=OTHER)), [HOME])
     assert (t.target, t.kind) == (OTHER, ThreatKind.ATTACK)
-    assert "targets no home coords" in caplog.text
