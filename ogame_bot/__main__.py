@@ -21,6 +21,7 @@ from ogame_bot.domain.factory import AccountWiring, load_account, load_checked_a
 from ogame_bot.domain.income import NullIncome
 from ogame_bot.domain.live_fleet import LiveFleetPort
 from ogame_bot.domain.live_port import LiveGamePort
+from ogame_bot.domain.manifest import load_auto_config
 from ogame_bot.domain.path_runner import AccountRunner
 from ogame_bot.domain.progress_store import JsonProgressRecorder, progress_file_for
 from ogame_bot.domain.standing import ASTROPHYSICS, CargoStandingOrder
@@ -36,6 +37,14 @@ from ogame_bot.metrics.days import DailyAccumulator
 from ogame_bot.metrics.ledger import ExpeditionLedger
 from ogame_bot.metrics.recorder import MetricsRecorder
 from ogame_bot.metrics.store import DailyFileWriter, JsonlWriter, JsonStateStore
+from ogame_bot.planner.auto import (
+    AutoConfig,
+    AutoRule,
+    AutoStepPlanner,
+    EnergyRule,
+    StorageCostRule,
+    StorageFillRule,
+)
 from ogame_bot.planner.contracts import GameRules, UniverseParams
 from ogame_bot.planner.files.formulas_file import DEFAULT_FORMULAS_PATH, load_rules
 from ogame_bot.reload_policy import EXIT_FATAL, EXIT_LOCKED
@@ -79,6 +88,7 @@ def _build_bot(settings: Settings, session: SessionManager) -> tuple[BotLoop, "D
     )
     manifest_file = PATHS_DIR / settings.universe.label / MANIFEST_FILE_NAME
     account = load_account(manifest_file, wiring)
+    _wire_auto_rules(account, load_auto_config(manifest_file), rules)
     recorder = JsonProgressRecorder(progress_file_for(manifest_file))
     recorder.restore_into(account)
     home_id = account.research_planet_id
@@ -109,6 +119,20 @@ def _build_bot(settings: Settings, session: SessionManager) -> tuple[BotLoop, "D
         defense=watch,
     )
     return bot, api
+
+
+def _wire_auto_rules(account: Account, config: AutoConfig, rules: GameRules) -> None:
+    """Give the account the auto rules its manifest turns on; none leaves the TOML paths alone.
+    The cost rule goes before the fill rule: a step that unblocks a purchase comes first."""
+    auto_rules: list[AutoRule] = []
+    if config.storage is not None:
+        auto_rules.append(StorageCostRule(config.storage, rules))
+        auto_rules.append(StorageFillRule(config.storage, rules))
+    if config.energy is not None and config.energy.enabled:
+        auto_rules.append(EnergyRule(config.energy, rules))
+    account.auto_config = config
+    if auto_rules:
+        account.auto_planner = AutoStepPlanner(auto_rules)
 
 
 def _build_defense(settings: Settings, client: PageGameClient, account: Account) -> ThreatWatch:

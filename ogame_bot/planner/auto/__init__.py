@@ -14,6 +14,10 @@ from ogame_bot.planner.auto.contracts import (
     RuleOutput,
     StorageConfig,
 )
+from ogame_bot.planner.auto.energy import EnergyRule
+from ogame_bot.planner.auto.extend import AutoStepPlanner
+from ogame_bot.planner.auto.storage_cost import StorageCostRule
+from ogame_bot.planner.auto.storage_fill import StorageFillRule
 
 __all__ = [
     "AutoConfig",
@@ -23,9 +27,13 @@ __all__ = [
     "AutoReason",
     "AutoRule",
     "AutoStep",
+    "AutoStepPlanner",
     "CapReached",
     "EnergyConfig",
+    "EnergyRule",
     "PlanetEconomy",
     "RuleOutput",
     "StorageConfig",
+    "StorageCostRule",
+    "StorageFillRule",
 ]
