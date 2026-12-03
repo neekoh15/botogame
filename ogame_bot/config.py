@@ -25,6 +25,7 @@ DEFAULT_EXPEDITIONS_LOG = "logs/expeditions.jsonl"
 DEFAULT_TICKS_LOG = "logs/ticks.jsonl"
 DEFAULT_DAILY_DIR = "logs"
 DEFAULT_METRICS_STATE_FILE = "logs/metrics_state.json"
+DEFAULT_ALERTS_LOG = "logs/alerts.jsonl"
 
 _HOST_PATTERN = re.compile(r"^s(?P<number>\d+)-(?P<language>[a-z]{2,3})\.ogame\.gameforge\.com$")
 _TRUE_VALUES = {"1", "true", "yes", "on"}
@@ -67,6 +68,7 @@ class Settings:
     chrome_path: Path | None = None
     defense: DefenseConfig = field(default_factory=DefenseConfig)
     debug_api_port: int = DEFAULT_DEBUG_API_PORT
+    alerts_log: Path = Path(DEFAULT_ALERTS_LOG)
 
 
 def parse_universe_url(url: str) -> Universe:
@@ -183,6 +185,7 @@ def settings_from_env(env: Mapping[str, str]) -> Settings:
         cdp_port=_parse_port("OGAME_CDP_PORT", env.get("OGAME_CDP_PORT", str(DEFAULT_CDP_PORT))),
         chrome_path=_optional_path(env, "OGAME_CHROME_PATH"),
         defense=_parse_defense(env),
+        alerts_log=_path(env, "OGAME_ALERTS_LOG", DEFAULT_ALERTS_LOG),
         debug_api_port=_parse_debug_api_port(
             env.get("OGAME_DEBUG_API_PORT", str(DEFAULT_DEBUG_API_PORT))
         ),
