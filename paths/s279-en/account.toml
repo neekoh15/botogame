@@ -23,6 +23,7 @@ enabled = true
 [economy]
 enabled = true
 tolerance_minutes = 0   # minutes a waiting head may be delayed by a mine pulled forward
+max_solar_level = 25    # the economy rule never builds the solar plant beyond this
 
 [[planet]]
 id = 33681958
