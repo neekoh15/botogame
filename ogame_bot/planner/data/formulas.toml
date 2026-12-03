@@ -324,7 +324,7 @@ cargo = 2000
 [items.deathstar]
 category = "ship"
 cost = { metal = 5000000, crystal = 4000000, deuterium = 1000000 }
-requires = { shipyard = 12, hyperspaceDriveTechnology = 7, gravitonTechnology = 1 }
+requires = { shipyard = 12, hyperspaceDriveTechnology = 7, hyperspaceTechnology = 6, gravitonTechnology = 1 }
 cargo = 1000000
 
 [items.reaper]
