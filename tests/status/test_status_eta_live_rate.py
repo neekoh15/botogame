@@ -2,7 +2,6 @@
 
 from types import SimpleNamespace
 
-from ogame_bot.domain.path_runner import TickResult
 from ogame_bot.planner.contracts import Amounts, QueueKind, WaitReason
 from ogame_bot.status.head_wait import HeadWait
 from ogame_bot.status.reporter import PlanReporter
@@ -13,7 +12,11 @@ RESEARCH_ID = 9
 
 def _planet(planet_id, rate):
     return SimpleNamespace(
-        id=planet_id, path=object(), coords="1:2:3", stock=Amounts(), rate=rate,
+        id=planet_id,
+        path=object(),
+        coords="1:2:3",
+        stock=Amounts(),
+        rate=rate,
         queued_jobs=lambda: [],
     )
 
@@ -30,9 +33,7 @@ def _entry(queue, rates, estimator=None):
         auto_plan=lambda: None,
     )
     wait_planet = RESEARCH_ID if queue is QueueKind.RESEARCH else PLANET_ID
-    wait = HeadWait(
-        wait_planet, queue, "x", 1, WaitReason.RESOURCES, cost=Amounts(metal=1000)
-    )
+    wait = HeadWait(wait_planet, queue, "x", 1, WaitReason.RESOURCES, cost=Amounts(metal=1000))
     reporter = PlanReporter(account, str, lambda: None, estimator=estimator)
     return reporter._waiting_entry("label", wait)
 
