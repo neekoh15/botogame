@@ -11,6 +11,7 @@ from typing import Any
 
 from ogame_bot.domain.allocation import AllocationConfig, SinkTarget
 from ogame_bot.domain.ship_keys import FORBIDDEN_BUILD_KEYS
+from ogame_bot.planner.auto.contracts import DEFAULT_FILL_RATIO, AutoConfig, EnergyConfig, StorageConfig
 from ogame_bot.planner.errors import DataFileError
 from ogame_bot.planner.files.manifest_file import (
     AccountManifest,
@@ -18,19 +19,27 @@ from ogame_bot.planner.files.manifest_file import (
     load_manifest,
     parse_manifest,
 )
+from ogame_bot.planner.specs import ResourceKind
 
 __all__ = [
     "AccountManifest",
     "PlanetEntry",
     "load_allocation",
+    "load_auto_config",
     "load_manifest",
     "parse_allocation",
+    "parse_auto_config",
     "parse_manifest",
 ]
 
 _ALLOCATION = "allocation"
 _ALLOCATION_KEYS = {"top_score", "cargo_margin", "max_find_override", "shipyard_sinks"}
 _SINK_KEYS = {"key", "amount"}
+_STORAGE = "storage"
+_ENERGY = "energy"
+_STORAGE_KEYS = {"max", "fill_ratio"}
+_ENERGY_KEYS = {"enabled"}
+_STORAGE_RESOURCES = (ResourceKind.METAL, ResourceKind.CRYSTAL, ResourceKind.DEUTERIUM)
 
 
 def parse_allocation(text: str) -> AllocationConfig:
@@ -63,6 +72,69 @@ def parse_allocation(text: str) -> AllocationConfig:
 def load_allocation(file: FsPath) -> AllocationConfig:
     """`parse_allocation` of the file's text; DataFileError if the file cannot be read."""
     return parse_allocation(_read(file))
+
+
+def parse_auto_config(text: str) -> AutoConfig:
+    """The optional `[storage]` and `[energy]` tables of an `account.toml` text; a missing table
+    leaves its rule off (None).
+
+    DataFileError on invalid TOML, an unknown key, a missing or negative cap, a `fill_ratio`
+    outside (0, 1] or a value of the wrong type.
+    """
+    try:
+        data = tomllib.loads(text)
+    except tomllib.TOMLDecodeError as exc:
+        raise DataFileError(f"manifest: invalid TOML: {exc}") from exc
+    return AutoConfig(
+        storage=_storage(_table(data, _STORAGE, _STORAGE_KEYS)),
+        energy=_energy(_table(data, _ENERGY, _ENERGY_KEYS)),
+    )
+
+
+def load_auto_config(file: FsPath) -> AutoConfig:
+    """`parse_auto_config` of the file's text; DataFileError if the file cannot be read."""
+    return parse_auto_config(_read(file))
+
+
+def _table(data: dict[str, Any], name: str, allowed: set[str]) -> dict[str, Any] | None:
+    raw = data.get(name)
+    if raw is None:
+        return None
+    if not isinstance(raw, dict):
+        raise DataFileError(f"manifest: `{name}` must be a table")
+    unknown = set(raw) - allowed
+    if unknown:
+        raise DataFileError(f"manifest: [{name}] unknown keys {sorted(unknown)}")
+    return raw
+
+
+def _storage(raw: dict[str, Any] | None) -> StorageConfig | None:
+    if raw is None:
+        return None
+    caps = raw.get("max")
+    if not isinstance(caps, dict):
+        raise DataFileError("manifest: [storage] `max` must be a table {metal, crystal, deuterium}")
+    names = {kind.value for kind in _STORAGE_RESOURCES}
+    if set(caps) != names:
+        raise DataFileError(f"manifest: [storage] max needs exactly {sorted(names)}")
+    for name, level in caps.items():
+        if not _is_int(level) or level < 0:
+            raise DataFileError(f"manifest: [storage] max `{name}` must be an integer >= 0")
+    ratio = raw.get("fill_ratio", DEFAULT_FILL_RATIO)
+    if isinstance(ratio, bool) or not isinstance(ratio, int | float) or not 0 < ratio <= 1:
+        raise DataFileError("manifest: [storage] `fill_ratio` must be a number in (0, 1]")
+    return StorageConfig(
+        caps={kind: caps[kind.value] for kind in _STORAGE_RESOURCES}, fill_ratio=float(ratio)
+    )
+
+
+def _energy(raw: dict[str, Any] | None) -> EnergyConfig | None:
+    if raw is None:
+        return None
+    enabled = raw.get("enabled", True)
+    if not isinstance(enabled, bool):
+        raise DataFileError("manifest: [energy] `enabled` must be true or false")
+    return EnergyConfig(enabled=enabled)
 
 
 def _read(file: FsPath) -> str:
