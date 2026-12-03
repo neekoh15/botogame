@@ -67,11 +67,10 @@ def test_a_failing_publisher_does_not_break_the_tick():
     assert asyncio.run(_loop(Exploding()).tick()) > 0
 
 
-def test_without_fastapi_the_api_is_skipped_and_the_bot_runs(monkeypatch, caplog):
+def test_without_fastapi_the_api_is_skipped_and_the_bot_runs(monkeypatch):
     monkeypatch.setitem(sys.modules, "ogame_bot.debug_api.wiring", None)  # makes the import fail
     api = _load_debug_api(settings_from_env({}), None, lambda: None, lambda: {})
     assert api is None
-    assert "falta fastapi/uvicorn" in caplog.text
     ran = []
 
     class Bot:

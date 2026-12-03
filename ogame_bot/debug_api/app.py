@@ -29,10 +29,9 @@ class ApiInfo:
 def create_app(
     store: SnapshotStore,
     info: ApiInfo,
-    metrics_today: Callable[[], dict[str, object] | None],
     clock: Callable[[], float] = time.time,
 ) -> FastAPI:
-    """The app; `metrics_today` is read per request from the in-memory accumulator."""
+    """The app; every route reads the store, never a live object."""
     app = FastAPI(title="OGame bot debug API", description="Last tick only; read-only.")
 
     def data() -> TickData:
@@ -86,8 +85,8 @@ def create_app(
         return {"file": info.log_file.name, "lines": tail_lines(info.log_file, n)}
 
     @app.get("/metrics/today")
-    def metrics_today_route() -> dict[str, object]:
-        report = metrics_today()
+    def metrics_today() -> dict[str, object]:
+        report = data().metrics_today
         if report is None:
             raise HTTPException(status_code=503, detail=NO_TICKS)
         return report

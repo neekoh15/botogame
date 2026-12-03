@@ -50,5 +50,7 @@ async def serve_api(app: FastAPI, port: int) -> None:
         with contextlib.suppress(asyncio.TimeoutError, asyncio.CancelledError):
             await asyncio.wait_for(task, STOP_TIMEOUT_SECONDS)
         raise
+    except (Exception, SystemExit) as error:  # uvicorn exits with SystemExit on a failed startup
+        log.warning("API de debug detenida (%s): %s", type(error).__name__, str(error)[:200])
     finally:
         sock.close()

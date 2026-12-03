@@ -3,6 +3,7 @@
 It runs synchronously inside the tick (no awaits), so it sees the account between mutations.
 """
 
+import copy
 from collections.abc import Callable, Mapping
 from datetime import datetime
 
@@ -72,7 +73,7 @@ class SnapshotBuilder:
         return TickData(
             state=self._state(report.at, status),
             plan=self._plan(report, result, status),
-            metrics_today=dict(today) if today is not None else None,
+            metrics_today=copy.deepcopy(dict(today)) if today is not None else None,
         )
 
     def _state(self, now: float, status: FleetStatus | None) -> StateView:

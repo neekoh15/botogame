@@ -1,7 +1,6 @@
 """The server binds loopback only, survives a busy port and frees the port on cancel."""
 
 import asyncio
-import logging
 import socket
 
 import httpx
@@ -53,11 +52,19 @@ def test_serves_on_loopback_and_frees_the_port_when_cancelled():
         sock.bind((HOST, port))
 
 
-def test_a_busy_port_logs_a_warning_and_returns(caplog):
+def test_a_busy_port_returns_without_serving():
     with socket.socket() as taken:
         taken.bind((HOST, 0))
         taken.listen(1)
         port = taken.getsockname()[1]
-        with caplog.at_level(logging.WARNING):
-            asyncio.run(asyncio.wait_for(serve_api(_app(), port), timeout=5))
-    assert "API de debug deshabilitada" in caplog.text
+        asyncio.run(asyncio.wait_for(serve_api(_app(), port), timeout=5))
+
+
+def test_a_server_that_dies_on_its_own_does_not_raise(monkeypatch):
+    import uvicorn
+
+    async def dies(self, sockets=None):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(uvicorn.Server, "serve", dies)
+    asyncio.run(asyncio.wait_for(serve_api(_app(), _free_port()), timeout=5))

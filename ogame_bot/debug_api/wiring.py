@@ -56,14 +56,9 @@ def build_debug_api(
     store = SnapshotStore()
     publisher = SnapshotPublisher(SnapshotBuilder(account, fleet_status, metrics_today), store)
     info = ApiInfo(time.time(), defense_mode, _version(), log_file)
-    app = create_app(store, info, lambda: _today(metrics_today))
+    app = create_app(store, info)
 
     async def serve() -> None:
         await serve_api(app, port)
 
     return DebugApi(publisher, serve)
-
-
-def _today(source: MetricsSource) -> dict[str, object] | None:
-    report = source()
-    return dict(report) if report is not None else None

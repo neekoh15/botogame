@@ -54,7 +54,7 @@ def env(tmp_path):
     builder = SnapshotBuilder(account, lambda: status, lambda: {"day": "2026-01-01"})
     publisher = SnapshotPublisher(builder, store)
     info = ApiInfo(NOW - 100, "detect", "abc1234", log)
-    app = create_app(store, info, lambda: {"day": "2026-01-01"}, clock=lambda: NOW + 10)
+    app = create_app(store, info, clock=lambda: NOW + 10)
     return SimpleNamespace(client=TestClient(app), publisher=publisher, account=account)
 
 
