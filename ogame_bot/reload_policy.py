@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from enum import Enum
 
 EXIT_OK = 0
-# Login expired / wrong universe / account not found / bad config / no universe data: retrying is useless.
+# Login expired / wrong universe / bad config / no universe data: retrying is useless.
 EXIT_FATAL = 3
 # Another bot holds the profile lock; the old one may still be shutting down, so retry.
 EXIT_LOCKED = 4
