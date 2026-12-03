@@ -1,10 +1,10 @@
 # Homeworld [2:77:11] building path (strict order). Cargo ships and pathfinders come from the
 # standing shipyard orders (active from Astrophysics 1), not from path steps.
-# v1.1: Robotics and Shipyard to 10 early (ship throughput is the expedition bottleneck).
+# v3: P5-P7 grow to Deathstar prerequisites; storage is automatic and nanite sits at P7.
 
 [path]
 scope = "planet-33681958"
-version = 2
+version = 3
 
 [[step]]
 id = "b001"
@@ -264,20 +264,6 @@ target = 9
 phase = "P4 scale"
 
 [[step]]
-id = "b036"
-item = "metalStorage"
-queue = "building"
-target = 3
-phase = "P4 scale"
-
-[[step]]
-id = "b037"
-item = "crystalStorage"
-queue = "building"
-target = 3
-phase = "P4 scale"
-
-[[step]]
 id = "b038"
 item = "metalMine"
 queue = "building"
@@ -299,17 +285,402 @@ target = 13
 phase = "P4 scale"
 
 [[step]]
-id = "b041"
+id = "b043"
+item = "metalMine"
+queue = "building"
+target = 15
+phase = "P5 grow"
+
+[[step]]
+id = "b044"
+item = "deuteriumSynthesizer"
+queue = "building"
+target = 10
+phase = "P5 grow"
+
+[[step]]
+id = "b045"
+item = "crystalMine"
+queue = "building"
+target = 14
+phase = "P5 grow"
+
+[[step]]
+id = "b046"
+item = "researchLaboratory"
+queue = "building"
+target = 8
+phase = "P5 grow"
+
+[[step]]
+id = "b047"
+item = "metalMine"
+queue = "building"
+target = 16
+phase = "P5 grow"
+
+[[step]]
+id = "b048"
+item = "solarPlant"
+queue = "building"
+target = 18
+phase = "P5 grow"
+
+[[step]]
+id = "b049"
+item = "deuteriumSynthesizer"
+queue = "building"
+target = 11
+phase = "P5 grow"
+
+[[step]]
+id = "b050"
+item = "researchLaboratory"
+queue = "building"
+target = 9
+phase = "P5 grow"
+
+[[step]]
+id = "b051"
+item = "crystalMine"
+queue = "building"
+target = 15
+phase = "P5 grow"
+
+[[step]]
+id = "b052"
+item = "metalMine"
+queue = "building"
+target = 17
+phase = "P5 grow"
+
+[[step]]
+id = "b053"
+item = "solarPlant"
+queue = "building"
+target = 19
+phase = "P5 grow"
+
+[[step]]
+id = "b054"
+item = "deuteriumSynthesizer"
+queue = "building"
+target = 12
+phase = "P5 grow"
+
+[[step]]
+id = "b055"
+item = "researchLaboratory"
+queue = "building"
+target = 10
+phase = "P5 grow"
+
+[[step]]
+id = "b056"
+item = "metalMine"
+queue = "building"
+target = 18
+phase = "P5 grow"
+
+[[step]]
+id = "b057"
+item = "solarPlant"
+queue = "building"
+target = 20
+phase = "P5 grow"
+
+[[step]]
+id = "b058"
+item = "crystalMine"
+queue = "building"
+target = 16
+phase = "P5 grow"
+
+[[step]]
+id = "b059"
+item = "deuteriumSynthesizer"
+queue = "building"
+target = 13
+phase = "P5 grow"
+
+[[step]]
+id = "b060"
+item = "metalMine"
+queue = "building"
+target = 19
+phase = "P5 grow"
+
+[[step]]
+id = "b061"
+item = "solarPlant"
+queue = "building"
+target = 21
+phase = "P5 grow"
+
+[[step]]
+id = "b062"
+item = "crystalMine"
+queue = "building"
+target = 17
+phase = "P5 grow"
+
+[[step]]
+id = "b063"
+item = "metalMine"
+queue = "building"
+target = 20
+phase = "P5 grow"
+
+[[step]]
+id = "b064"
+item = "deuteriumSynthesizer"
+queue = "building"
+target = 14
+phase = "P5 grow"
+
+[[step]]
+id = "b065"
+item = "solarPlant"
+queue = "building"
+target = 22
+phase = "P5 grow"
+
+[[step]]
+id = "b066"
+item = "crystalMine"
+queue = "building"
+target = 18
+phase = "P6 scale"
+
+[[step]]
+id = "b067"
+item = "metalMine"
+queue = "building"
+target = 21
+phase = "P6 scale"
+
+[[step]]
+id = "b068"
+item = "solarPlant"
+queue = "building"
+target = 23
+phase = "P6 scale"
+
+[[step]]
+id = "b069"
+item = "deuteriumSynthesizer"
+queue = "building"
+target = 15
+phase = "P6 scale"
+
+[[step]]
+id = "b070"
+item = "shipyard"
+queue = "building"
+target = 11
+phase = "P6 scale"
+
+[[step]]
+id = "b071"
+item = "metalMine"
+queue = "building"
+target = 22
+phase = "P6 scale"
+
+[[step]]
+id = "b072"
+item = "crystalMine"
+queue = "building"
+target = 19
+phase = "P6 scale"
+
+[[step]]
+id = "b073"
+item = "solarPlant"
+queue = "building"
+target = 24
+phase = "P6 scale"
+
+[[step]]
+id = "b074"
+item = "deuteriumSynthesizer"
+queue = "building"
+target = 16
+phase = "P6 scale"
+
+[[step]]
+id = "b075"
+item = "metalMine"
+queue = "building"
+target = 23
+phase = "P6 scale"
+
+[[step]]
+id = "b076"
+item = "crystalMine"
+queue = "building"
+target = 20
+phase = "P6 scale"
+
+[[step]]
+id = "b077"
+item = "solarPlant"
+queue = "building"
+target = 25
+phase = "P6 scale"
+
+[[step]]
+id = "b078"
+item = "deuteriumSynthesizer"
+queue = "building"
+target = 17
+phase = "P6 scale"
+
+[[step]]
+id = "b079"
+item = "metalMine"
+queue = "building"
+target = 24
+phase = "P6 scale"
+
+[[step]]
+id = "b080"
+item = "crystalMine"
+queue = "building"
+target = 21
+phase = "P6 scale"
+
+[[step]]
+id = "b081"
+item = "metalMine"
+queue = "building"
+target = 25
+phase = "P6 scale"
+
+[[step]]
+id = "b082"
+item = "deuteriumSynthesizer"
+queue = "building"
+target = 18
+phase = "P6 scale"
+
+[[step]]
+id = "b083"
+item = "metalMine"
+queue = "building"
+target = 26
+phase = "P6 scale"
+
+[[step]]
+id = "b084"
 item = "naniteFactory"
 queue = "building"
 target = 1
 after = ["research:r028"]
-phase = "P4 nanite"
-note = "halves building and ship build time per level"
+phase = "P7 deathstar prereqs"
 
 [[step]]
-id = "b042"
-item = "naniteFactory"
+id = "b085"
+item = "crystalMine"
 queue = "building"
-target = 2
-phase = "P4 nanite"
+target = 22
+phase = "P7 deathstar prereqs"
+
+[[step]]
+id = "b086"
+item = "deuteriumSynthesizer"
+queue = "building"
+target = 19
+phase = "P7 deathstar prereqs"
+
+[[step]]
+id = "b087"
+item = "metalMine"
+queue = "building"
+target = 27
+phase = "P7 deathstar prereqs"
+
+[[step]]
+id = "b088"
+item = "crystalMine"
+queue = "building"
+target = 23
+phase = "P7 deathstar prereqs"
+
+[[step]]
+id = "b089"
+item = "deuteriumSynthesizer"
+queue = "building"
+target = 20
+phase = "P7 deathstar prereqs"
+
+[[step]]
+id = "b090"
+item = "metalMine"
+queue = "building"
+target = 28
+phase = "P7 deathstar prereqs"
+
+[[step]]
+id = "b091"
+item = "shipyard"
+queue = "building"
+target = 12
+phase = "P7 deathstar prereqs"
+
+[[step]]
+id = "b092"
+item = "crystalMine"
+queue = "building"
+target = 24
+phase = "P7 deathstar prereqs"
+
+[[step]]
+id = "b093"
+item = "deuteriumSynthesizer"
+queue = "building"
+target = 21
+phase = "P7 deathstar prereqs"
+
+[[step]]
+id = "b094"
+item = "metalMine"
+queue = "building"
+target = 29
+phase = "P7 deathstar prereqs"
+
+[[step]]
+id = "b095"
+item = "metalMine"
+queue = "building"
+target = 30
+phase = "P7 deathstar prereqs"
+
+[[step]]
+id = "b096"
+item = "crystalMine"
+queue = "building"
+target = 25
+phase = "P7 deathstar prereqs"
+
+[[step]]
+id = "b097"
+item = "deuteriumSynthesizer"
+queue = "building"
+target = 22
+phase = "P7 deathstar prereqs"
+
+[[step]]
+id = "b098"
+item = "researchLaboratory"
+queue = "building"
+target = 11
+after = ["research:r033"]
+phase = "P7 deathstar prereqs"
+
+[[step]]
+id = "b099"
+item = "researchLaboratory"
+queue = "building"
+target = 12
+phase = "P7 deathstar prereqs"

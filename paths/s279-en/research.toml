@@ -3,7 +3,7 @@
 
 [path]
 scope = "research"
-version = 2
+version = 3
 
 [[step]]
 id = "r001"
@@ -180,40 +180,152 @@ id = "r023"
 item = "computerTechnology"
 queue = "research"
 target = 5
-phase = "P4 nanite"
+phase = "P5 computer"
 
 [[step]]
 id = "r024"
 item = "computerTechnology"
 queue = "research"
 target = 6
-phase = "P4 nanite"
+phase = "P5 computer"
 
 [[step]]
 id = "r025"
 item = "computerTechnology"
 queue = "research"
 target = 7
-phase = "P4 nanite"
+phase = "P5 computer"
 
 [[step]]
 id = "r026"
 item = "computerTechnology"
 queue = "research"
 target = 8
-phase = "P4 nanite"
+phase = "P5 computer"
 
 [[step]]
 id = "r027"
 item = "computerTechnology"
 queue = "research"
 target = 9
-phase = "P4 nanite"
+phase = "P5 computer"
 
 [[step]]
 id = "r028"
 item = "computerTechnology"
 queue = "research"
 target = 10
-phase = "P4 nanite"
+phase = "P5 computer"
 note = "Nanite Factory needs Computer 10"
+
+[[step]]
+id = "r029"
+item = "hyperspaceDriveTechnology"
+queue = "research"
+target = 3
+phase = "P6 drives"
+
+[[step]]
+id = "r030"
+item = "hyperspaceDriveTechnology"
+queue = "research"
+target = 4
+phase = "P6 drives"
+
+[[step]]
+id = "r031"
+item = "hyperspaceDriveTechnology"
+queue = "research"
+target = 5
+phase = "P6 drives"
+
+[[step]]
+id = "r032"
+item = "hyperspaceDriveTechnology"
+queue = "research"
+target = 6
+phase = "P7 drives"
+
+[[step]]
+id = "r033"
+item = "hyperspaceDriveTechnology"
+queue = "research"
+target = 7
+phase = "P7 drives"
+
+[[step]]
+id = "r034"
+item = "armorTechnology"
+queue = "research"
+target = 1
+phase = "P8 combat"
+
+[[step]]
+id = "r035"
+item = "armorTechnology"
+queue = "research"
+target = 2
+phase = "P8 combat"
+
+[[step]]
+id = "r036"
+item = "armorTechnology"
+queue = "research"
+target = 3
+phase = "P8 combat"
+
+[[step]]
+id = "r037"
+item = "armorTechnology"
+queue = "research"
+target = 4
+phase = "P8 combat"
+
+[[step]]
+id = "r038"
+item = "armorTechnology"
+queue = "research"
+target = 5
+phase = "P8 combat"
+
+[[step]]
+id = "r039"
+item = "armorTechnology"
+queue = "research"
+target = 6
+phase = "P8 combat"
+
+[[step]]
+id = "r040"
+item = "armorTechnology"
+queue = "research"
+target = 7
+phase = "P8 combat"
+
+[[step]]
+id = "r041"
+item = "armorTechnology"
+queue = "research"
+target = 8
+phase = "P8 combat"
+
+[[step]]
+id = "r042"
+item = "shieldingTechnology"
+queue = "research"
+target = 6
+phase = "P8 combat"
+
+[[step]]
+id = "r043"
+item = "shieldingTechnology"
+queue = "research"
+target = 7
+phase = "P8 combat"
+
+[[step]]
+id = "r044"
+item = "shieldingTechnology"
+queue = "research"
+target = 8
+phase = "P8 combat"
