@@ -1,9 +1,10 @@
 # Homeworld [2:77:11] building path (strict order). Cargo ships and pathfinders come from the
 # standing shipyard orders (active from Astrophysics 1), not from path steps.
+# v1.1: Robotics and Shipyard to 10 early (ship throughput is the expedition bottleneck).
 
 [path]
 scope = "planet-33681958"
-version = 1
+version = 2
 
 [[step]]
 id = "b001"
@@ -15,6 +16,66 @@ note = "crystal is the bottleneck"
 
 [[step]]
 id = "b002"
+item = "roboticsFactory"
+queue = "building"
+target = 3
+phase = "P1 urgent"
+note = "faster buildings; Nanite needs Robotics 10"
+
+[[step]]
+id = "b003"
+item = "shipyard"
+queue = "building"
+target = 3
+phase = "P1 urgent"
+note = "ship build time / (1 + shipyard level)"
+
+[[step]]
+id = "b004"
+item = "roboticsFactory"
+queue = "building"
+target = 4
+phase = "P1 urgent"
+
+[[step]]
+id = "b005"
+item = "shipyard"
+queue = "building"
+target = 4
+phase = "P1 urgent"
+note = "Large Cargo"
+
+[[step]]
+id = "b006"
+item = "roboticsFactory"
+queue = "building"
+target = 5
+phase = "P1 urgent"
+
+[[step]]
+id = "b007"
+item = "shipyard"
+queue = "building"
+target = 5
+phase = "P1 urgent"
+note = "Pathfinder"
+
+[[step]]
+id = "b008"
+item = "roboticsFactory"
+queue = "building"
+target = 6
+phase = "P1 urgent"
+
+[[step]]
+id = "b009"
+item = "shipyard"
+queue = "building"
+target = 6
+phase = "P1 urgent"
+
+[[step]]
+id = "b010"
 item = "solarPlant"
 queue = "building"
 target = 12
@@ -22,28 +83,58 @@ phase = "P1 astro"
 note = "energy back above 0"
 
 [[step]]
-id = "b003"
+id = "b011"
 item = "metalMine"
 queue = "building"
 target = 11
 phase = "P1 astro"
 
 [[step]]
-id = "b004"
+id = "b012"
 item = "crystalMine"
 queue = "building"
 target = 10
 phase = "P1 astro"
 
 [[step]]
-id = "b005"
+id = "b013"
 item = "solarPlant"
 queue = "building"
 target = 13
 phase = "P1 astro"
 
 [[step]]
-id = "b006"
+id = "b014"
+item = "roboticsFactory"
+queue = "building"
+target = 7
+phase = "P2 urgent"
+
+[[step]]
+id = "b015"
+item = "shipyard"
+queue = "building"
+target = 7
+phase = "P2 urgent"
+note = "cargo throughput"
+
+[[step]]
+id = "b016"
+item = "roboticsFactory"
+queue = "building"
+target = 8
+phase = "P2 urgent"
+
+[[step]]
+id = "b017"
+item = "shipyard"
+queue = "building"
+target = 8
+phase = "P2 urgent"
+note = "cargo throughput"
+
+[[step]]
+id = "b018"
 item = "deuteriumSynthesizer"
 queue = "building"
 target = 7
@@ -51,57 +142,78 @@ phase = "P2 cargo"
 note = "deuterium for combustion 6 and fuel"
 
 [[step]]
-id = "b007"
-item = "shipyard"
+id = "b019"
+item = "roboticsFactory"
 queue = "building"
-target = 4
-phase = "P2 cargo"
-note = "Large Cargo"
+target = 9
+phase = "P2 urgent"
 
 [[step]]
-id = "b008"
+id = "b020"
+item = "shipyard"
+queue = "building"
+target = 9
+phase = "P2 urgent"
+
+[[step]]
+id = "b021"
+item = "roboticsFactory"
+queue = "building"
+target = 10
+phase = "P2 urgent"
+
+[[step]]
+id = "b022"
+item = "shipyard"
+queue = "building"
+target = 10
+phase = "P2 urgent"
+note = "cargo throughput"
+
+[[step]]
+id = "b023"
 item = "metalMine"
 queue = "building"
 target = 12
 phase = "P2 cargo"
 
 [[step]]
-id = "b009"
+id = "b024"
 item = "solarPlant"
 queue = "building"
 target = 14
 phase = "P2 cargo"
 
 [[step]]
-id = "b010"
+id = "b025"
 item = "crystalMine"
 queue = "building"
 target = 11
 phase = "P2 cargo"
 
 [[step]]
-id = "b011"
+id = "b026"
 item = "deuteriumSynthesizer"
 queue = "building"
 target = 8
 phase = "P2 cargo"
 
 [[step]]
-id = "b012"
+id = "b027"
 item = "researchLaboratory"
 queue = "building"
 target = 4
 phase = "P3 pathfinder"
 
 [[step]]
-id = "b013"
+id = "b028"
 item = "researchLaboratory"
 queue = "building"
 target = 5
 phase = "P3 pathfinder"
 
 [[step]]
-id = "b014"
+id = "b029"
 item = "researchLaboratory"
 queue = "building"
 target = 6
@@ -109,28 +221,28 @@ phase = "P3 pathfinder"
 note = "shielding"
 
 [[step]]
-id = "b015"
+id = "b030"
 item = "solarPlant"
 queue = "building"
 target = 15
 phase = "P3 pathfinder"
 
 [[step]]
-id = "b016"
+id = "b031"
 item = "metalMine"
 queue = "building"
 target = 13
 phase = "P3 pathfinder"
 
 [[step]]
-id = "b017"
+id = "b032"
 item = "crystalMine"
 queue = "building"
 target = 12
 phase = "P3 pathfinder"
 
 [[step]]
-id = "b018"
+id = "b033"
 item = "researchLaboratory"
 queue = "building"
 target = 7
@@ -138,58 +250,66 @@ phase = "P3 pathfinder"
 note = "hyperspace tech"
 
 [[step]]
-id = "b019"
-item = "shipyard"
-queue = "building"
-target = 5
-phase = "P3 pathfinder"
-note = "Pathfinder"
-
-[[step]]
-id = "b020"
+id = "b034"
 item = "solarPlant"
 queue = "building"
 target = 16
 phase = "P4 scale"
 
 [[step]]
-id = "b021"
+id = "b035"
 item = "deuteriumSynthesizer"
 queue = "building"
 target = 9
 phase = "P4 scale"
 
 [[step]]
-id = "b022"
+id = "b036"
 item = "metalStorage"
 queue = "building"
 target = 3
 phase = "P4 scale"
 
 [[step]]
-id = "b023"
+id = "b037"
 item = "crystalStorage"
 queue = "building"
 target = 3
 phase = "P4 scale"
 
 [[step]]
-id = "b024"
+id = "b038"
 item = "metalMine"
 queue = "building"
 target = 14
 phase = "P4 scale"
 
 [[step]]
-id = "b025"
+id = "b039"
 item = "solarPlant"
 queue = "building"
 target = 17
 phase = "P4 scale"
 
 [[step]]
-id = "b026"
+id = "b040"
 item = "crystalMine"
 queue = "building"
 target = 13
 phase = "P4 scale"
+
+[[step]]
+id = "b041"
+item = "naniteFactory"
+queue = "building"
+target = 1
+after = ["research:r028"]
+phase = "P4 nanite"
+note = "halves building and ship build time per level"
+
+[[step]]
+id = "b042"
+item = "naniteFactory"
+queue = "building"
+target = 2
+phase = "P4 nanite"
