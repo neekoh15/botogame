@@ -25,3 +25,17 @@ If the session drops and the token is gone, the bot stops and asks you to repeat
 ## Development
 
 `uv run pytest -q` and `uv run ruff check .`
+
+## Debug API (read-only)
+
+While the bot runs it serves what it knew after its last tick on `127.0.0.1:8765` (`OGAME_DEBUG_API_PORT`, `0` disables it). It never calls the game and only answers GET:
+
+```
+curl 127.0.0.1:8765/health
+curl 127.0.0.1:8765/state
+curl 127.0.0.1:8765/plan
+curl "127.0.0.1:8765/logs?n=200"      # max 2000
+curl 127.0.0.1:8765/metrics/today
+```
+
+Interactive docs at `http://127.0.0.1:8765/docs`. Before the first tick `/state`, `/plan` and `/metrics/today` answer 503. If the port is busy, or fastapi/uvicorn are missing, the bot logs a warning and runs without the API.

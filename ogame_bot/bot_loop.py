@@ -9,6 +9,7 @@ import asyncio
 import logging
 import time
 from collections.abc import Awaitable, Callable, Iterable, Sequence
+from dataclasses import dataclass
 from typing import Protocol
 
 from ogame_bot.domain.account import Account
@@ -37,6 +38,27 @@ def next_sleep(finishes_in: Iterable[float]) -> float:
 def queue_ends(account: Account) -> list[float]:
     """Seconds until each running job of the account finishes, as of the last refresh."""
     return [job.finishes_in for planet in account.planets.values() for job in planet.queued_jobs()]
+
+
+@dataclass(frozen=True)
+class TickReport:
+    """How one tick ended, for whoever watches the bot. `result` is None when the tick failed,
+    and `error` is then a short "Type: message" with no traceback."""
+
+    at: float
+    duration: float
+    result: TickResult | None
+    plan_line: str | None
+    error: str | None
+    failed_recoveries: int
+
+
+class TickPublisher(Protocol):
+    """Receives a report after every tick, synchronously; it must not raise or block."""
+
+    def publish(self, report: TickReport) -> None:
+        """Take note of a finished tick."""
+        ...
 
 
 class RecoveryFailedError(Exception):
@@ -103,6 +125,7 @@ class BotLoop:
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         metrics: TickMetrics | None = None,
         plan_status: PlanStatus | None = None,
+        publisher: TickPublisher | None = None,
     ) -> None:
         self._runner = runner
         self._expeditions = expeditions
@@ -112,7 +135,9 @@ class BotLoop:
         self._sleep = sleep
         self._metrics = metrics
         self._plan_status = plan_status
+        self._publisher = publisher
         self._failed_recoveries = 0
+        self._last_plan_line: str | None = None
 
     async def run(self) -> None:
         """Tick, sleep, repeat until cancelled (Ctrl+C), which ends the loop quietly."""
@@ -128,22 +153,41 @@ class BotLoop:
 
     async def tick(self) -> float:
         """One tick with recovery; returns the seconds to sleep before the next one."""
+        started = self._clock()
         try:
-            await self._attempt()
+            result = await self._attempt()
         except FATAL_ERRORS:
             raise
         except SESSION_ERRORS as error:  # no traceback: a request body may carry the token
             log.warning("Tick fallido (%s): %s", type(error).__name__, short_message(error))
-            return self._recovery_wait()
+            wait = self._recovery_wait()
+            self._publish(started, None, f"{type(error).__name__}: {short_message(error)}")
+            return wait
         except RecoveryFailedError as error:
             cause = error.__cause__ or error
             log.warning("Recuperacion fallida (%s): %s", type(cause).__name__, short_message(cause))
-            return self._recovery_wait()
-        except Exception:  # a failing tick must never stop the bot
+            wait = self._recovery_wait()
+            self._publish(started, None, f"{type(cause).__name__}: {short_message(cause)}")
+            return wait
+        except Exception as error:  # a failing tick must never stop the bot
             log.exception("Tick fallido; sigo en el proximo")
+            self._publish(started, None, type(error).__name__)
             return DEFAULT_SLEEP_SECONDS
         self._failed_recoveries = 0
+        self._publish(started, result, None)
         return next_sleep(self._queue_ends())
+
+    def _publish(self, started: float, result: TickResult | None, error: str | None) -> None:
+        if self._publisher is None:
+            return
+        now = self._clock()
+        report = TickReport(
+            now, now - started, result, self._last_plan_line, error, self._failed_recoveries
+        )
+        try:
+            self._publisher.publish(report)
+        except Exception:  # the debug view is a courtesy: it must never break a tick
+            log.exception("No pude publicar el estado del tick")
 
     def _recovery_wait(self) -> float:
         """Seconds to wait after a failed recovery: grows with consecutive failures."""
@@ -152,13 +196,13 @@ class BotLoop:
         self._failed_recoveries += 1
         return wait
 
-    async def _attempt(self) -> None:
+    async def _attempt(self) -> TickResult:
         try:
-            await self._tick_once()
+            return await self._tick_once()
         except SESSION_ERRORS as error:
             log.warning("Sesion o token perdido (%s); reconecto y reintento", type(error).__name__)
             await self._recover()
-            await self._tick_once()
+            return await self._tick_once()
 
     async def _recover(self) -> None:
         try:
@@ -168,7 +212,7 @@ class BotLoop:
         except Exception as error:
             raise RecoveryFailedError(type(error).__name__) from error
 
-    async def _tick_once(self) -> None:
+    async def _tick_once(self) -> TickResult:
         result = await self._runner.advance(self._clock())
         for order in result.standing:
             log.info(
@@ -182,6 +226,7 @@ class BotLoop:
         if self._metrics is not None:
             await self._metrics.after_tick(self._clock(), result, sent_expeditions)
         self._log_plan(result)
+        return result
 
     def _log_plan(self, result: TickResult) -> None:
         if self._plan_status is None:
@@ -192,4 +237,5 @@ class BotLoop:
             log.exception("No pude armar el estado del plan")
             return
         if line is not None:
+            self._last_plan_line = line
             log.info("%s", line)

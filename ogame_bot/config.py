@@ -17,6 +17,8 @@ DEFAULT_UNIVERSE_URL = (
 DEFAULT_PROFILE_DIR = "~/ogame-profiles/s279-en"
 DEFAULT_LOBBY_LANG = "en_GB"
 DEFAULT_CDP_PORT = 9333
+DEFAULT_DEBUG_API_PORT = 8765
+DEBUG_API_DISABLED = 0
 DEFAULT_CHECK_INTERVAL_SECONDS = 60.0
 DEFAULT_LOG_FILE = "logs/ogame_bot.log"
 DEFAULT_EXPEDITIONS_LOG = "logs/expeditions.jsonl"
@@ -64,6 +66,7 @@ class Settings:
     cdp_port: int = DEFAULT_CDP_PORT
     chrome_path: Path | None = None
     defense: DefenseConfig = field(default_factory=DefenseConfig)
+    debug_api_port: int = DEFAULT_DEBUG_API_PORT
 
 
 def parse_universe_url(url: str) -> Universe:
@@ -117,6 +120,13 @@ def _parse_port(name: str, raw: str) -> int:
     if not 1024 <= value <= 65535:
         raise ConfigError(f"{name} debe estar entre 1024 y 65535, recibido {raw!r}")
     return value
+
+
+def _parse_debug_api_port(raw: str) -> int:
+    """0 turns the debug API off; any other value is a regular port."""
+    if raw.strip() == str(DEBUG_API_DISABLED):
+        return DEBUG_API_DISABLED
+    return _parse_port("OGAME_DEBUG_API_PORT", raw)
 
 
 def _parse_seconds(env: Mapping[str, str], name: str, default: int) -> int:
@@ -173,6 +183,9 @@ def settings_from_env(env: Mapping[str, str]) -> Settings:
         cdp_port=_parse_port("OGAME_CDP_PORT", env.get("OGAME_CDP_PORT", str(DEFAULT_CDP_PORT))),
         chrome_path=_optional_path(env, "OGAME_CHROME_PATH"),
         defense=_parse_defense(env),
+        debug_api_port=_parse_debug_api_port(
+            env.get("OGAME_DEBUG_API_PORT", str(DEFAULT_DEBUG_API_PORT))
+        ),
     )
 
 
