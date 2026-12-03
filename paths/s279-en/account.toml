@@ -20,6 +20,10 @@ fill_ratio = 0.8                                    # build the next level when 
 [energy]
 enabled = true
 
+[economy]
+enabled = true
+tolerance_minutes = 0   # minutes a waiting head may be delayed by a mine pulled forward
+
 [[planet]]
 id = 33681958
 coords = "2:77:11"

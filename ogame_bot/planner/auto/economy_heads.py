@@ -12,8 +12,8 @@ from ogame_bot.planner.dispatch_types import WorldView
 from ogame_bot.planner.next_step import PlanWorld, pending_steps
 from ogame_bot.planner.paths import StepRef
 from ogame_bot.planner.specs import GameRules
-from ogame_bot.planner.states import Amounts, QueueKind
-from ogame_bot.planner.timeline import WaitReason
+from ogame_bot.planner.states import Amounts, QueuedJob, QueueKind
+from ogame_bot.planner.timeline import Job, WaitReason
 
 
 @dataclass(frozen=True)
@@ -37,8 +37,10 @@ def economy_world(rules: GameRules, inputs: AutoInputs, planet_id: int) -> Econo
     if economy is None or planet_id not in inputs.view.planets:
         return None
     queues = _queues(inputs, inputs.view)
-    view, started = _after_starts(rules, inputs, queues)
-    blocked = blocked_heads(rules, inputs.paths, inputs.progress, view, started)
+    view, jobs = _after_starts(rules, inputs, queues)
+    blocked = blocked_heads(
+        rules, inputs.paths, inputs.progress, view, frozenset(job.ref for job in jobs)
+    )
     building = _building_head(blocked, queues, planet_id)
     if building is None or building.wait is not WaitReason.RESOURCES:
         return None
@@ -47,7 +49,7 @@ def economy_world(rules: GameRules, inputs: AutoInputs, planet_id: int) -> Econo
         for b in blocked
         if b.planet_id == planet_id and b.wait is WaitReason.RESOURCES and b.cost is not None
     ]
-    heads.extend(_research_waiting(rules, inputs, view, blocked, queues, planet_id))
+    heads.extend(_research_waiting(rules, inputs, view, blocked, _Running(queues, jobs), planet_id))
     stock = view.planets[planet_id].stock
     if any(_lacks_income(h.cost, stock, economy.rate) for h in heads):
         return None
@@ -60,14 +62,13 @@ def _queues(inputs: AutoInputs, view: WorldView) -> Mapping[StepRef, QueueKind]:
 
 def _after_starts(
     rules: GameRules, inputs: AutoInputs, queues: Mapping[StepRef, QueueKind]
-) -> tuple[WorldView, frozenset[StepRef]]:
-    """The view once the jobs that start this tick have paid, and their refs."""
+) -> tuple[WorldView, tuple[Job, ...]]:
+    """The view once the jobs that start this tick have paid, and those jobs."""
     view = inputs.view
-    started: set[StepRef] = set()
-    for job in next_jobs(rules, inputs.paths, inputs.progress, view):
+    jobs = next_jobs(rules, inputs.paths, inputs.progress, view)
+    for job in jobs:
         view = view_after_start(view, job, queues[job.ref])
-        started.add(job.ref)
-    return view, frozenset(started)
+    return view, jobs
 
 
 def _building_head(
@@ -79,16 +80,34 @@ def _building_head(
     return None
 
 
+@dataclass(frozen=True)
+class _Running:
+    """The queue of every head and the jobs that start this tick."""
+
+    queues: Mapping[StepRef, QueueKind]
+    started: tuple[Job, ...]
+
+    def research_started(self, planet_id: int) -> list[Job]:
+        return [
+            j
+            for j in self.started
+            if j.planet_id == planet_id and self.queues[j.ref] is QueueKind.RESEARCH
+        ]
+
+
 def _research_waiting(
     rules: GameRules,
     inputs: AutoInputs,
     view: WorldView,
     blocked: tuple[BlockedHead, ...],
-    queues: Mapping[StepRef, QueueKind],
+    running: _Running,
     planet_id: int,
 ) -> list[WaitingHead]:
-    """The next pending research step while the research queue is busy, when this planet pays."""
-    busy = any(
+    """The next pending research step while the research queue is busy, when this planet pays.
+    A research job that starts this tick counts as running for its duration."""
+    queues = running.queues
+    starting = running.research_started(planet_id)
+    busy = starting or any(
         b.planet_id == planet_id
         and queues.get(b.ref) is QueueKind.RESEARCH
         and b.wait is WaitReason.QUEUE
@@ -96,7 +115,11 @@ def _research_waiting(
     )
     if not busy:
         return []
-    world = PlanWorld(inputs.paths, inputs.progress, view, inputs.queued)
+    soon = tuple(
+        QueuedJob(QueueKind.RESEARCH, j.planet_id, j.item, j.level_or_amount, j.duration)
+        for j in starting
+    )
+    world = PlanWorld(inputs.paths, inputs.progress, view, (*inputs.queued, *soon))
     return [
         WaitingHead(p.ref, p.cost, p.queue_free_in)
         for p in pending_steps(rules, world)

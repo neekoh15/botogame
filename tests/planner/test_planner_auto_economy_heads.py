@@ -102,3 +102,12 @@ def test_none_when_a_needed_resource_has_no_income():
 def test_none_when_the_building_head_waits_for_something_else():
     building = (PathStep("m", "mine", B, 1, after=(StepRef("research", "t"),)),)
     assert _world(Amounts(100, 0, 100), building=building) is None
+
+
+def test_research_that_starts_this_tick_holds_the_next_step_until_it_finishes():
+    research = (PathStep("t", "other", R, 1), PathStep("u", "tech", R, 1))
+    world = _world(Amounts(100, 0, 900), research=research)
+    heads = {h.ref: h for h in world.heads}
+    assert RESEARCH_REF not in heads
+    assert heads[NEXT_RESEARCH_REF].not_before > 0
+    assert heads[NEXT_RESEARCH_REF].cost == Amounts(0, 0, 500)

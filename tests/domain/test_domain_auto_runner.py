@@ -3,10 +3,19 @@
 import asyncio
 from dataclasses import replace
 
+from ogame_bot.auto_wiring import wire_auto_rules
 from ogame_bot.domain.path_runner import AccountRunner
 from ogame_bot.domain.progress_store import JsonProgressRecorder
 from ogame_bot.game.contracts import Resources
-from ogame_bot.planner.auto.contracts import AutoInputs, AutoPlan, AutoReason, AutoStep
+from ogame_bot.game.models import PerResource
+from ogame_bot.planner.auto.contracts import (
+    AutoConfig,
+    AutoInputs,
+    AutoPlan,
+    AutoReason,
+    AutoStep,
+    EconomyConfig,
+)
 from ogame_bot.planner.contracts import QueueKind, StepRef
 from ogame_bot.planner.paths import PathStep, auto_step_id, is_auto
 from tests.fakes import LAB, PLANET, RESEARCH
@@ -125,3 +134,70 @@ def test_plan_is_worked_out_once_per_refresh_from_the_base_paths(make_real_accou
     account.progress()
     account.world_view()
     assert len(planner.inputs) == 1
+
+
+ECONOMY_PLANET = """
+[path]
+scope = "planet-1"
+version = 1
+
+[[step]]
+id = "b1"
+item = "shipyard"
+queue = "building"
+target = 7
+
+[[step]]
+id = "b2"
+item = "deuteriumSynthesizer"
+queue = "building"
+target = 8
+"""
+EMPTY_RESEARCH = "[path]" + chr(10) + 'scope = "research"' + chr(10) + "version = 1" + chr(10)
+ECONOMY_LEVELS = {**LAB, "roboticsFactory": 2, "shipyard": 6, "deuteriumSynthesizer": 7}
+# Shipyard 7 costs 25.600 metal, 12.800 crystal, 6.400 deuterium: only the deuterium is short.
+SHORT_OF_DEUTERIUM = Resources(
+    metal=30_000,
+    crystal=15_000,
+    deuterium=3_000,
+    energy=1_000,
+    storage=PerResource(1e9, 1e9, 1e9),
+    production=PerResource(2.16, 1.0, 0.415),
+)
+
+
+def _economy_account(make_real_account, config):
+    account, port = make_real_account(
+        ECONOMY_LEVELS, SHORT_OF_DEUTERIUM, EMPTY_RESEARCH, ECONOMY_PLANET
+    )
+    wire_auto_rules(account, config, account.rules)
+    asyncio.run(account.refresh())
+    return account, port
+
+
+def test_economy_pulls_the_mine_before_the_unaffordable_head(make_real_account, tmp_path):
+    account, port = _economy_account(make_real_account, AutoConfig(economy=EconomyConfig()))
+    runner, _ = _runner(account, tmp_path)
+    result = asyncio.run(runner.advance(0.0))
+    assert [j.item for j in result.jobs] == ["deuteriumSynthesizer"]
+    assert not _orders(port, "shipyard")
+
+
+def test_economy_step_vanishes_when_the_path_step_reaches_its_target(make_real_account, tmp_path):
+    account, port = _economy_account(make_real_account, AutoConfig(economy=EconomyConfig()))
+    runner, recorder = _runner(account, tmp_path)
+    asyncio.run(runner.advance(0.0))
+    port.levels["deuteriumSynthesizer"] = 8  # the pulled mine finished
+    asyncio.run(runner.advance(60.0))
+    plan = account.auto_plan()
+    assert plan is not None and plan.steps == ()
+    assert len(_orders(port, "deuteriumSynthesizer")) == 1
+    assert not any(is_auto(ref) for ref in recorder.progress.done)
+
+
+def test_without_the_economy_table_dispatch_is_unchanged(make_real_account, tmp_path):
+    account, port = _economy_account(make_real_account, AutoConfig())
+    runner, _ = _runner(account, tmp_path)
+    result = asyncio.run(runner.advance(0.0))
+    assert result.jobs == ()
+    assert not port.calls
