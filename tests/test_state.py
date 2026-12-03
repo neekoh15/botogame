@@ -13,6 +13,7 @@ from ogame_bot.game.contracts import (
     TechCategory,
     TechStatus,
 )
+from ogame_bot.game.models import PerResource
 from ogame_bot.game.state import (
     get_event_counts,
     get_resources,
@@ -68,6 +69,28 @@ def test_resources_without_food_or_population_stay_none():
     client = FakeGameClient().script("get_json", "resourcesbar", "fetchResources", data)
     res = asyncio.run(get_resources(client))
     assert (res.metal, res.food, res.population) == (5, None, None)
+
+
+def test_resources_fill_storage_and_production_per_resource():
+    data = {
+        "resources": {
+            "metal": {"amount": 5, "storage": 100, "production": 1.5},
+            "crystal": {"amount": 6, "storage": 200, "production": 0.5},
+            "deuterium": {"amount": 7, "storage": 300, "production": 0.25},
+        }
+    }
+    client = FakeGameClient().script("get_json", "resourcesbar", "fetchResources", data)
+    res = asyncio.run(get_resources(client))
+    assert res.storage == PerResource(100.0, 200.0, 300.0)
+    assert res.production == PerResource(1.5, 0.5, 0.25)
+
+
+def test_resources_without_storage_or_production_leave_them_none():
+    data = {"resources": {"metal": {"amount": 5, "storage": 100}, "crystal": {"amount": 1}}}
+    client = FakeGameClient().script("get_json", "resourcesbar", "fetchResources", data)
+    res = asyncio.run(get_resources(client))
+    assert res.storage is None
+    assert res.production is None
 
 
 def test_tech_states_map_level_and_the_three_statuses():

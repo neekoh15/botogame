@@ -22,6 +22,7 @@ from ogame_bot.game.contracts import (
     TechState,
     TechStatus,
 )
+from ogame_bot.game.models import PerResource
 
 logger = logging.getLogger(__name__)
 
@@ -38,7 +39,10 @@ _COST_RESOURCES = ("metal", "crystal", "deuterium", "energy")
 
 
 def parse_resources(data: dict[str, Any]) -> Resources:
-    """`Resources` from a fetchResources response (`resources.<name>.amount`)."""
+    """`Resources` from a fetchResources response (`resources.<name>.amount`).
+
+    `storage` and `production` are filled only when all three resources report them.
+    """
     block = data.get("resources", {})
 
     def amount(name: str) -> int | None:
@@ -52,7 +56,21 @@ def parse_resources(data: dict[str, Any]) -> Resources:
         energy=amount("energy") or 0,
         food=amount("food"),
         population=amount("population"),
+        storage=_per_resource(block, "storage"),
+        production=_per_resource(block, "production"),
     )
+
+
+def _per_resource(block: dict[str, Any], field: str) -> PerResource | None:
+    """One `field` number per tradable resource, or None if any of them lacks it."""
+    values: list[float] = []
+    for name in ("metal", "crystal", "deuterium"):
+        entry = block.get(name)
+        value = entry.get(field) if isinstance(entry, dict) else None
+        if not isinstance(value, int | float) or isinstance(value, bool):
+            return None
+        values.append(float(value))
+    return PerResource(*values)
 
 
 def parse_tech_list(html: str) -> dict[int, tuple[int, TechStatus]]:
