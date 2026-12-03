@@ -7,11 +7,12 @@ from typing import Protocol
 
 from ogame_bot.domain.account import Account
 from ogame_bot.domain.items import Item, LeveledItem, UnitItem
+from ogame_bot.domain.queue_status import QueueStatus, observe_queues
 from ogame_bot.domain.session_errors import SESSION_ERRORS, short_message
 from ogame_bot.game.contracts import ActionResult
 from ogame_bot.game.errors import GameActionError
 from ogame_bot.planner.contracts import ItemKey, Job, PathSet, QueueKind, StepRef
-from ogame_bot.planner.dispatch import next_jobs
+from ogame_bot.planner.dispatch import WorldView, next_jobs
 from ogame_bot.planner.paths import RESEARCH_SCOPE
 
 logger = logging.getLogger(__name__)
@@ -45,10 +46,12 @@ class ExecutedOrder:
 
 @dataclass(frozen=True)
 class TickResult:
-    """What one tick did: the standing orders, then the path jobs, both as accepted."""
+    """What one tick did: the standing orders, then the path jobs, both as accepted, and the
+    state of every queue once they ran (empty when it could not be worked out)."""
 
     standing: tuple[ExecutedOrder, ...]
     jobs: tuple[Job, ...]
+    queues: tuple[QueueStatus, ...] = ()
 
 
 class TickStrategy(Protocol):
@@ -105,10 +108,21 @@ class AccountRunner:
         for planet_id in dict.fromkeys(order.planet_id for order in standing):
             await self.account.planet(planet_id).refresh()
         paths = self.account.path_set()
-        jobs = next_jobs(
-            self.account.rules, paths, self.account.progress(), self.account.world_view()
-        )
-        return TickResult(tuple(standing), await self._execute(jobs, paths))
+        view = self.account.world_view()
+        jobs = next_jobs(self.account.rules, paths, self.account.progress(), view)
+        accepted = await self._execute(jobs, paths)
+        return TickResult(tuple(standing), accepted, self._queue_states(paths, view, accepted))
+
+    def _queue_states(
+        self, paths: PathSet, view: WorldView, accepted: Sequence[Job]
+    ) -> tuple[QueueStatus, ...]:
+        try:
+            return observe_queues(
+                self.account.rules, paths, self.account.progress(), view, accepted
+            )
+        except Exception:  # measuring must not abort the tick
+            logger.exception("could not classify the queues")
+            return ()
 
     async def _execute(self, jobs: Sequence[Job], paths: PathSet) -> tuple[Job, ...]:
         accepted: list[Job] = []

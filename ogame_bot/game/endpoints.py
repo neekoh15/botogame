@@ -51,6 +51,10 @@ TECH_DETAILS = Endpoint(PAGE_INGAME, "technologydetails", "getDetails", _AJAX)
 FETCH_SOLAR_SYSTEM = Endpoint(PAGE_INGAME, "galaxy", "fetchSolarSystemData", _AS_JSON)
 """POST with form `galaxy`, `system`. Read-only."""
 
+GET_MESSAGES_LIST = Endpoint(PAGE_COMPONENT_ONLY, "messages", "getMessagesList", _AS_JSON)
+"""POST. Form `activeSubTab`, `showTrash`, `messagePage`; the list markup comes back inside the
+reply. Read-only (never flag or delete messages). Reply shape NOT EXERCISED live."""
+
 # --- build / research / demolish / cancel (all categories share these)
 SCHEDULE_ENTRY = Endpoint(PAGE_COMPONENT_ONLY, "buildlistactions", "scheduleEntry", _AS_JSON)
 """POST. Form `technologyId`, `amount`, `mode`. Planet: pass `planet_id` to the client."""
@@ -73,6 +77,11 @@ FIELD_AMOUNT = "amount"
 FIELD_MODE = "mode"
 FIELD_LIST_ID = "listId"
 FIELD_FLEET_ID = "fleetId"
+FIELD_ACTIVE_SUB_TAB = "activeSubTab"
+FIELD_SHOW_TRASH = "showTrash"
+FIELD_MESSAGE_PAGE = "messagePage"
+SUB_TAB_EXPEDITIONS = 22
+"""`activeSubTab` of the messages list that holds the expedition reports."""
 FIELD_TECHNOLOGY = "technology"
 
 # Fleet form fields (checkTarget and sendFleet).

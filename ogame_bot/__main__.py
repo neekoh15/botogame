@@ -4,12 +4,13 @@ import argparse
 import asyncio
 import logging
 import sys
+import time
 from pathlib import Path
 
 from ogame_bot.bot_loop import BotLoop, queue_ends
 from ogame_bot.config import ConfigError, Settings, load_settings
 from ogame_bot.domain.expeditions import ExpeditionDispatcher, ExpeditionPolicy
-from ogame_bot.domain.factory import AccountWiring, load_account
+from ogame_bot.domain.factory import AccountWiring, load_account, load_checked_allocation
 from ogame_bot.domain.income import NullIncome
 from ogame_bot.domain.live_fleet import LiveFleetPort
 from ogame_bot.domain.live_port import LiveGamePort
@@ -18,8 +19,14 @@ from ogame_bot.domain.progress_store import JsonProgressRecorder, progress_file_
 from ogame_bot.domain.standing import CargoStandingOrder
 from ogame_bot.game.catalog import load_catalog
 from ogame_bot.game.client import PageGameClient
+from ogame_bot.game.contracts import Catalog
+from ogame_bot.game.messages import ExpeditionReportReader
 from ogame_bot.gameforge import AccountNotFoundError, NotAuthenticatedError, WrongUniverseError
-from ogame_bot.planner.contracts import UniverseParams
+from ogame_bot.metrics.days import DailyAccumulator
+from ogame_bot.metrics.ledger import ExpeditionLedger
+from ogame_bot.metrics.recorder import MetricsRecorder
+from ogame_bot.metrics.store import DailyFileWriter, JsonlWriter, JsonStateStore
+from ogame_bot.planner.contracts import GameRules, UniverseParams
 from ogame_bot.planner.files.formulas_file import DEFAULT_FORMULAS_PATH, load_rules
 from ogame_bot.session import SessionManager
 
@@ -51,11 +58,35 @@ def _build_bot(settings: Settings, session: SessionManager) -> BotLoop:
     recorder.restore_into(account)
     home_id = account.research_planet_id
     fleet = LiveFleetPort(client, catalog, home_id)
-    runner = AccountRunner(account, recorder, standing=[CargoStandingOrder(fleet)])
+    allocation = load_checked_allocation(manifest_file, wiring)
+    runner = AccountRunner(account, recorder, standing=[CargoStandingOrder(fleet, allocation)])
     dispatcher = ExpeditionDispatcher(
         fleet, ExpeditionPolicy(), account.planet(home_id).coords, catalog
     )
-    return BotLoop(runner, dispatcher, session, lambda: queue_ends(account))
+    metrics = _build_metrics(settings, client, catalog, rules, home_id)
+    return BotLoop(runner, dispatcher, session, lambda: queue_ends(account), metrics=metrics)
+
+
+def _build_metrics(
+    settings: Settings, client: PageGameClient, catalog: Catalog, rules: GameRules, home_id: int
+) -> MetricsRecorder:
+    """Wire the measurements: raw lines, the report-id state, daily files and the report reader."""
+    store = JsonStateStore(settings.metrics_state_file)
+
+    def cargo_of(ship_id: int) -> int:
+        spec = rules.items.get(catalog.resolve(ship_id).key)
+        return spec.cargo if spec is not None else 0
+
+    return MetricsRecorder(
+        rules=rules,
+        cargo_of=cargo_of,
+        reports=ExpeditionReportReader(client, home_id),
+        ticks=JsonlWriter(settings.ticks_log),
+        expeditions=JsonlWriter(settings.expeditions_log),
+        ledger=ExpeditionLedger(store.load()),
+        store=store,
+        daily=DailyAccumulator(DailyFileWriter(settings.daily_dir), time.time()),
+    )
 
 
 async def _run(settings: Settings) -> None:

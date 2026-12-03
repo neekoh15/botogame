@@ -8,7 +8,7 @@ are injected, so it runs without a browser.
 import asyncio
 import logging
 import time
-from collections.abc import Awaitable, Callable, Iterable
+from collections.abc import Awaitable, Callable, Iterable, Sequence
 from typing import Protocol
 
 from ogame_bot.domain.account import Account
@@ -61,6 +61,20 @@ class SessionEnsurer(Protocol):
         ...
 
 
+class TickMetrics(Protocol):
+    """`MetricsRecorder`: measures each tick; it never raises."""
+
+    async def after_tick(
+        self, now: float, result: TickResult, sent: Sequence[SentExpedition]
+    ) -> None:
+        """Record a finished tick."""
+        ...
+
+    def close(self, now: float) -> None:
+        """Clean shutdown."""
+        ...
+
+
 class BotLoop:
     """Runs ticks forever. A failing tick is logged and never stops the loop."""
 
@@ -73,6 +87,7 @@ class BotLoop:
         *,
         clock: Callable[[], float] = time.time,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+        metrics: TickMetrics | None = None,
     ) -> None:
         self._runner = runner
         self._expeditions = expeditions
@@ -80,6 +95,7 @@ class BotLoop:
         self._queue_ends = queue_ends
         self._clock = clock
         self._sleep = sleep
+        self._metrics = metrics
 
     async def run(self) -> None:
         """Tick, sleep, repeat until cancelled (Ctrl+C), which ends the loop quietly."""
@@ -89,6 +105,9 @@ class BotLoop:
                 await self._sleep(await self.tick())
         except asyncio.CancelledError:
             log.info("Bot detenido")
+        finally:
+            if self._metrics is not None:
+                self._metrics.close(self._clock())
 
     async def tick(self) -> float:
         """One tick with recovery; returns the seconds to sleep before the next one."""
@@ -120,5 +139,8 @@ class BotLoop:
             )
         for job in result.jobs:
             log.info("Orden: %s %d en planeta %d", job.item, job.level_or_amount, job.planet_id)
-        for sent in await self._expeditions.advance():
+        sent_expeditions = await self._expeditions.advance()
+        for sent in sent_expeditions:
             log.info("Expedicion enviada a %s con %s", sent.target, dict(sent.plan.ships))
+        if self._metrics is not None:
+            await self._metrics.after_tick(self._clock(), result, sent_expeditions)
