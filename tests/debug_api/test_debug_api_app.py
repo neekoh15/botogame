@@ -28,6 +28,7 @@ class FakeAccount:
             id=1,
             coords=SimpleNamespace(galaxy=1, system=2, position=3),
             stock=Amounts(10.0, 20.0, 30.0),
+            capacity=Amounts(100.0, 200.0, 300.0),
             buildings={"metalMine": self.building},
             ships={
                 "transporterSmall": SimpleNamespace(amount=4),
@@ -75,6 +76,7 @@ def test_endpoints_serve_the_last_tick(env):
     state = env.client.get("/state").json()
     planet = state["planets"][0]
     assert planet["resources"]["crystal"] == 20.0
+    assert planet["storage_capacity"]["deuterium"] == 300.0
     assert planet["buildings"] == {"metalMine": 5}
     assert planet["ships"] == {"transporterSmall": 4}
     assert state["research"] == {"astrophysics": 2}
@@ -84,6 +86,12 @@ def test_endpoints_serve_the_last_tick(env):
     assert plan["plan_line"] == "Plan: listo"
     assert plan["started_last_tick"][0]["item"] == "transporterSmall"
     assert env.client.get("/metrics/today").json() == {"day": "2026-01-01"}
+
+
+def test_storage_capacity_is_null_until_known(env):
+    env.account.planet.capacity = None
+    env.publisher.publish(_report())
+    assert env.client.get("/state").json()["planets"][0]["storage_capacity"] is None
 
 
 def test_the_snapshot_is_a_copy_of_the_account(env):

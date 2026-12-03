@@ -6,6 +6,8 @@ from typing import TYPE_CHECKING
 from ogame_bot.domain.items import Building, DefenseType, Item, ShipType, record_states
 from ogame_bot.domain.ports import GamePort, ItemContext
 from ogame_bot.game.contracts import Coords, TechCategory
+from ogame_bot.game.models import PerResource
+from ogame_bot.planner.auto.contracts import PlanetEconomy
 from ogame_bot.planner.contracts import (
     Amounts,
     ItemKey,
@@ -57,6 +59,9 @@ class Planet:
         self.ships: dict[ItemKey, ShipType] = {}
         self.defenses: dict[ItemKey, DefenseType] = {}
         self.stock = Amounts()
+        self.capacity: Amounts | None = None
+        self.rate: Amounts | None = None
+        self.energy = 0
         self.path: Path | None = None
         self.progress = PathSetProgress()
         self._queued: tuple[QueuedJob, ...] = ()
@@ -90,6 +95,9 @@ class Planet:
         self.stock = Amounts(
             float(resources.metal), float(resources.crystal), float(resources.deuterium)
         )
+        self.capacity = _amounts(resources.storage)
+        self.rate = _amounts(resources.production)
+        self.energy = resources.energy
         ctx = ItemContext(self.account.rules, self.levels, self.port, self.account.player_class)
         record_states(
             self.buildings, await self.port.tech_states(TechCategory.BUILDING), ctx, Building
@@ -109,6 +117,18 @@ class Planet:
             if job.queue is QueueKind.BUILDING:
                 return job.item
         return None
+
+    def economy(self) -> PlanetEconomy | None:
+        """Capacity, income, energy and max temperature as of the last `refresh()`; None until
+        the game has reported the storage capacity. An unreported income counts as zero."""
+        if self.capacity is None:
+            return None
+        return PlanetEconomy(
+            capacity=self.capacity,
+            rate=self.rate if self.rate is not None else Amounts(),
+            energy=self.energy,
+            max_temperature=self.params.max_temperature,
+        )
 
     def state(self) -> PlanetState:
         """The planner view of this planet as of the last `refresh()`."""
@@ -136,3 +156,9 @@ class Planet:
             if key in items:
                 return items[key]
         raise KeyError(f"planet {self.id} has no item {key!r}")
+
+
+def _amounts(values: PerResource | None) -> Amounts | None:
+    if values is None:
+        return None
+    return Amounts(values.metal, values.crystal, values.deuterium)

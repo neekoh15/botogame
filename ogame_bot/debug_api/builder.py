@@ -135,6 +135,7 @@ def _planet(planet: Planet) -> PlanetState:
         id=planet.id,
         coords=_coords(planet),
         resources=_resources(planet.stock),
+        storage_capacity=_resources(planet.capacity) if planet.capacity is not None else None,
         buildings={k: b.level for k, b in planet.buildings.items()},
         ships={k: s.amount for k, s in planet.ships.items() if s.amount > 0},
         defenses={k: d.amount for k, d in planet.defenses.items() if d.amount > 0},
