@@ -7,7 +7,7 @@ from pathlib import Path as FsPath
 from typing import Any
 
 from ogame_bot.planner.errors import DataFileError, PathError
-from ogame_bot.planner.paths import Path, PathStep, StepRef, parse_ref
+from ogame_bot.planner.paths import AUTO_STEP_PREFIX, Path, PathStep, StepRef, parse_ref
 from ogame_bot.planner.states import QueueKind
 
 _PATH_KEYS = {"scope", "version"}
@@ -104,6 +104,10 @@ def _parse_step(raw: Any, scope: str) -> PathStep:
     if missing:
         raise DataFileError(f"path: [[step]] {raw.get('id', '?')!r} lacks {missing}")
     after = raw.get("after", [])
+    if isinstance(raw["id"], str) and raw["id"].startswith(AUTO_STEP_PREFIX):
+        raise DataFileError(
+            f"path: step {raw['id']!r}: the `{AUTO_STEP_PREFIX}` id prefix is reserved"
+        )
     texts = [raw["id"], raw["item"], raw["queue"], raw.get("phase", ""), raw.get("note", "")]
     if not all(isinstance(t, str) for t in texts):
         raise DataFileError(f"path: step {raw['id']!r}: text fields must be strings")

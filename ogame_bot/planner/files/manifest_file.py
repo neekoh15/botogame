@@ -18,6 +18,8 @@ _MANIFEST_KEYS = {
     "head_order",
     "planet",
     "allocation",  # read by the domain (cargo allocation); the planner ignores its content
+    "storage",  # read by the domain (auto storage rule); the planner ignores its content
+    "energy",  # read by the domain (auto energy rule); the planner ignores its content
 }
 _PLANET_KEYS = {"id", "coords", "max_temperature", "path_file"}
 
