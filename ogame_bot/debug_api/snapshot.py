@@ -43,12 +43,25 @@ class FleetSlots(_Frozen):
     expeditions_max: int
 
 
+class ThreatView(_Frozen):
+    """An incoming hostile fleet as of the last tick; `seconds_to_impact` is server-relative."""
+
+    fleet_id: int
+    kind: str
+    origin: str | None
+    target: str | None
+    arrival_at: str
+    seconds_to_impact: float
+    ship_count: int | None
+
+
 class StateView(_Frozen):
     planets: tuple[PlanetState, ...]
     research: dict[str, int]
     queues: tuple[QueueItem, ...]
     fleet: FleetSlots | None
     fleet_events: tuple[str, ...] = ()
+    threats: tuple[ThreatView, ...] = ()
 
 
 class HeadWaitView(_Frozen):

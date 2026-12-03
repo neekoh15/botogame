@@ -9,7 +9,12 @@ from pathlib import Path
 
 from ogame_bot.bot_loop import TickPublisher
 from ogame_bot.debug_api.app import ApiInfo, create_app
-from ogame_bot.debug_api.builder import FleetStatusSource, MetricsSource, SnapshotBuilder
+from ogame_bot.debug_api.builder import (
+    FleetStatusSource,
+    MetricsSource,
+    SnapshotBuilder,
+    ThreatSource,
+)
 from ogame_bot.debug_api.server import serve_api
 from ogame_bot.debug_api.store import SnapshotPublisher, SnapshotStore
 from ogame_bot.domain.account import Account
@@ -51,10 +56,13 @@ def build_debug_api(
     defense_mode: str,
     log_file: Path,
     port: int,
+    threats: ThreatSource = lambda: (),
 ) -> DebugApi:
     """Wire the store, the publisher and the app for `port`."""
     store = SnapshotStore()
-    publisher = SnapshotPublisher(SnapshotBuilder(account, fleet_status, metrics_today), store)
+    publisher = SnapshotPublisher(
+        SnapshotBuilder(account, fleet_status, metrics_today, threats), store
+    )
     info = ApiInfo(time.time(), defense_mode, _version(), log_file)
     app = create_app(store, info)
 

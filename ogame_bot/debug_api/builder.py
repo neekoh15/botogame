@@ -4,7 +4,7 @@ It runs synchronously inside the tick (no awaits), so it sees the account betwee
 """
 
 import copy
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime
 
 from ogame_bot.bot_loop import TickReport
@@ -18,8 +18,11 @@ from ogame_bot.debug_api.snapshot import (
     Snapshot,
     StartedView,
     StateView,
+    ThreatView,
     TickData,
 )
+from ogame_bot.defense.format import coords_text
+from ogame_bot.defense.model import Threat
 from ogame_bot.domain.account import Account
 from ogame_bot.domain.path_runner import TickResult
 from ogame_bot.domain.planet import Planet
@@ -32,6 +35,7 @@ OUTCOME_ERROR = "error"
 
 FleetStatusSource = Callable[[], FleetStatus | None]
 MetricsSource = Callable[[], Mapping[str, object] | None]
+ThreatSource = Callable[[], Sequence[Threat]]
 
 
 def _resources(amounts: Amounts) -> Resources:
@@ -47,11 +51,16 @@ class SnapshotBuilder:
     """Reads the account (public attributes only) and the injected sources of the last reads."""
 
     def __init__(
-        self, account: Account, fleet_status: FleetStatusSource, metrics_today: MetricsSource
+        self,
+        account: Account,
+        fleet_status: FleetStatusSource,
+        metrics_today: MetricsSource,
+        threats: ThreatSource = lambda: (),
     ) -> None:
         self._account = account
         self._fleet_status = fleet_status
         self._metrics_today = metrics_today
+        self._threats = threats
 
     def build(self, report: TickReport, previous: Snapshot | None) -> Snapshot:
         """The snapshot after `report`; a failed tick keeps the previous data."""
@@ -97,6 +106,7 @@ class SnapshotBuilder:
             research={key: r.level for key, r in account.research.items()},
             queues=tuple(jobs),
             fleet=_fleet(status),
+            threats=tuple(_threat(t) for t in self._threats()),
         )
 
     def _plan(self, report: TickReport, result: TickResult, status: FleetStatus | None) -> PlanView:
@@ -128,6 +138,18 @@ def _planet(planet: Planet) -> PlanetState:
         buildings={k: b.level for k, b in planet.buildings.items()},
         ships={k: s.amount for k, s in planet.ships.items() if s.amount > 0},
         defenses={k: d.amount for k, d in planet.defenses.items() if d.amount > 0},
+    )
+
+
+def _threat(threat: Threat) -> ThreatView:
+    return ThreatView(
+        fleet_id=threat.fleet_id,
+        kind=threat.kind.value,
+        origin=coords_text(threat.origin) if threat.origin is not None else None,
+        target=coords_text(threat.target) if threat.target is not None else None,
+        arrival_at=local_iso(threat.arrival),
+        seconds_to_impact=threat.seconds_to_impact,
+        ship_count=threat.ship_count,
     )
 
 

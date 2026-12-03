@@ -6,12 +6,15 @@ import logging
 import signal
 import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from ogame_bot.bot_loop import BotLoop, queue_ends
 from ogame_bot.config import DEBUG_API_DISABLED, ConfigError, Settings, load_settings
+from ogame_bot.defense.live import DumpFile, LiveEventSource
+from ogame_bot.defense.model import Threat
+from ogame_bot.defense.watch import ThreatWatch
 from ogame_bot.domain.account import Account
 from ogame_bot.domain.expeditions import ExpeditionDispatcher, ExpeditionPolicy
 from ogame_bot.domain.factory import AccountWiring, load_account, load_checked_allocation
@@ -28,6 +31,7 @@ from ogame_bot.game.messages import ExpeditionReportReader
 from ogame_bot.game.models import FleetStatus
 from ogame_bot.gameforge import AccountNotFoundError, NotAuthenticatedError, WrongUniverseError
 from ogame_bot.instance_lock import InstanceLock, lock_file_for
+from ogame_bot.metrics.alerts import AlertJournal
 from ogame_bot.metrics.days import DailyAccumulator
 from ogame_bot.metrics.ledger import ExpeditionLedger
 from ogame_bot.metrics.recorder import MetricsRecorder
@@ -90,7 +94,10 @@ def _build_bot(settings: Settings, session: SessionManager) -> tuple[BotLoop, "D
     )
     metrics, daily = _build_metrics(settings, client, catalog, rules, home_id)
     plan_status = PlanReporter(account, spanish_names(), fleet.slots)
-    api = _load_debug_api(settings, account, lambda: fleet.last, lambda: daily.totals.report())
+    watch = _build_defense(settings, client, account)
+    api = _load_debug_api(
+        settings, account, lambda: fleet.last, lambda: daily.totals.report(), lambda: watch.threats
+    )
     bot = BotLoop(
         runner,
         dispatcher,
@@ -99,8 +106,20 @@ def _build_bot(settings: Settings, session: SessionManager) -> tuple[BotLoop, "D
         metrics=metrics,
         plan_status=plan_status,
         publisher=api.publisher if api is not None else None,
+        defense=watch,
     )
     return bot, api
+
+
+def _build_defense(settings: Settings, client: PageGameClient, account: Account) -> ThreatWatch:
+    """The detect-only defense: it reads events and writes the alert journal, nothing else."""
+    return ThreatWatch(
+        LiveEventSource(client),
+        lambda: [planet.coords for planet in account.planets.values()],
+        settings.defense,
+        AlertJournal(JsonlWriter(settings.alerts_log)),
+        DumpFile(settings.log_file.parent),
+    )
 
 
 def _load_debug_api(
@@ -108,6 +127,7 @@ def _load_debug_api(
     account: Account,
     fleet_status: Callable[[], FleetStatus | None],
     metrics_today: Callable[[], dict[str, Any]],
+    threats: Callable[[], Sequence[Threat]] = lambda: (),
 ) -> "DebugApi | None":
     """The debug API, or None when it is off or fastapi/uvicorn are not installed (a reload does
     not re-sync the venv): the bot then runs without it."""
@@ -125,6 +145,7 @@ def _load_debug_api(
         settings.defense.mode.value,
         settings.log_file,
         settings.debug_api_port,
+        threats,
     )
 
 

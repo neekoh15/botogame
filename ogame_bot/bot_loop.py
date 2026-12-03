@@ -12,6 +12,7 @@ from collections.abc import Awaitable, Callable, Iterable, Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
+from ogame_bot.defense.model import DefenseTick
 from ogame_bot.domain.account import Account
 from ogame_bot.domain.expeditions import SentExpedition
 from ogame_bot.domain.path_runner import TickResult
@@ -128,6 +129,7 @@ class BotLoop:
         metrics: TickMetrics | None = None,
         plan_status: PlanStatus | None = None,
         publisher: TickPublisher | None = None,
+        defense: DefenseTick | None = None,
     ) -> None:
         self._runner = runner
         self._expeditions = expeditions
@@ -138,6 +140,8 @@ class BotLoop:
         self._metrics = metrics
         self._plan_status = plan_status
         self._publisher = publisher
+        self._defense = defense
+        self._defense_errors: set[type[Exception]] = set()
         self._failed_recoveries = 0
         self._recover_first = False
         self._last_plan_line: str | None = None
@@ -157,6 +161,7 @@ class BotLoop:
     async def tick(self) -> float:
         """One tick with recovery; returns the seconds to sleep before the next one."""
         started = self._clock()
+        defense_wake = await self._check_defense(started)
         try:
             result = await asyncio.wait_for(self._attempt(), TICK_TIMEOUT_SECONDS)
         except FATAL_ERRORS:
@@ -188,7 +193,23 @@ class BotLoop:
             return DEFAULT_SLEEP_SECONDS
         self._failed_recoveries = 0
         self._publish(started, result, None)
-        return next_sleep(self._queue_ends())
+        wakes = [*self._queue_ends(), *([] if defense_wake is None else [defense_wake])]
+        return next_sleep(wakes)
+
+    async def _check_defense(self, now: float) -> float | None:
+        """Seconds until the defense wants another look; a failure is logged once per type and
+        never stops the tick."""
+        if self._defense is None:
+            return None
+        try:
+            outcome = await self._defense.check(now)
+        except Exception as error:  # the defense must never stop the runner or the expeditions
+            if type(error) not in self._defense_errors:
+                self._defense_errors.add(type(error))
+                log.exception("Defensa fallida; sigo con el tick")
+            return None
+        self._defense_errors.clear()
+        return outcome.wake_in
 
     def _publish(self, started: float, result: TickResult | None, error: str | None) -> None:
         if self._publisher is None:
