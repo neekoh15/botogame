@@ -109,9 +109,8 @@ def _build_account(
     return _AccountParts(client, catalog, rules, account, recorder, fleet, allocation)
 
 
-def _build_runner(parts: _AccountParts) -> AccountRunner:
-    standing = [CargoStandingOrder(parts.fleet, parts.allocation)]
-    return AccountRunner(parts.account, parts.recorder, standing=standing)
+def _build_runner(parts: _AccountParts, cargo: CargoStandingOrder) -> AccountRunner:
+    return AccountRunner(parts.account, parts.recorder, standing=[cargo], vetoes=[cargo])
 
 
 def _build_bot(
@@ -121,7 +120,8 @@ def _build_bot(
     parts = _build_account(settings, session, universe)
     account, fleet, catalog = parts.account, parts.fleet, parts.catalog
     home_id = account.research_planet_id
-    runner = _build_runner(parts)
+    cargo = CargoStandingOrder(parts.fleet, parts.allocation)
+    runner = _build_runner(parts, cargo)
     dispatcher = ExpeditionDispatcher(
         fleet,
         ExpeditionPolicy(),
@@ -140,7 +140,9 @@ def _build_bot(
         session,
         lambda: queue_ends(account),
         metrics=metrics,
-        plan_status=PlanReporter(account, spanish_names(), fleet.slots),
+        plan_status=PlanReporter(
+            account, spanish_names(), fleet.slots, cargo_priority=lambda: cargo.priority
+        ),
         publisher=api.publisher if api is not None else None,
         defense=watch,
     )

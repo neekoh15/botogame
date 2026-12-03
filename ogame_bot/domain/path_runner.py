@@ -70,6 +70,15 @@ class TickStrategy(Protocol):
         ...
 
 
+class JobVeto(Protocol):
+    """Keeps a path job from starting this tick, e.g. an upgrade that would stop the shipyard
+    while cargo ships have priority. Reads the state the standing strategies left."""
+
+    def blocks(self, account: Account, job: Job) -> bool:
+        """True to hold `job` back; its queue then waits, so no later step jumps the order."""
+        ...
+
+
 class AccountRunner:
     """The only executor of an `Account`'s paths.
 
@@ -88,10 +97,12 @@ class AccountRunner:
         recorder: ProgressRecorder,
         *,
         standing: Sequence[TickStrategy] = (),
+        vetoes: Sequence[JobVeto] = (),
     ) -> None:
         self.account = account
         self.recorder = recorder
         self.standing = tuple(standing)
+        self._vetoes = tuple(vetoes)
         self._in_flight = InFlightGuard()
 
     async def advance(self, now: float) -> TickResult:
@@ -150,6 +161,10 @@ class AccountRunner:
             step = paths.step(job.ref)
             queue_id = (job.planet_id, step.queue)
             if queue_id in stopped:
+                continue
+            if any(veto.blocks(self.account, job) for veto in self._vetoes):
+                logger.info("%s: held back for the standing orders", job.item)
+                stopped.add(queue_id)
                 continue
             if self._awaiting_level(job, now):
                 stopped.add(queue_id)  # nothing later on this queue jumps the path order

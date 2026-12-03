@@ -9,7 +9,7 @@ from dataclasses import dataclass
 
 from ogame_bot.domain.account import Account
 from ogame_bot.domain.path_runner import TickResult
-from ogame_bot.domain.standing import ASTROPHYSICS
+from ogame_bot.domain.standing import ASTROPHYSICS, CargoPriority
 from ogame_bot.planner.auto.contracts import AutoStep, CapReached
 from ogame_bot.planner.contracts import Amounts, ItemKey, QueueKind, StepRef, WaitReason
 from ogame_bot.status.auto_reason import auto_reason, cap_text
@@ -52,6 +52,7 @@ class PlanReporter:
         slots: Callable[[], ExpeditionSlots | None],
         *,
         estimator: ProductionEstimator | None = None,
+        cargo_priority: Callable[[], CargoPriority | None] = lambda: None,
         gate: PlanLogGate | None = None,
     ) -> None:
         self._account = account
@@ -59,6 +60,7 @@ class PlanReporter:
         self._slots = slots
         self._estimator = estimator or ProductionEstimator()
         self._gate = gate or PlanLogGate()
+        self._cargo_priority = cargo_priority
         self._spent_last_tick: set[int] = set()
         self._expeditions_last_tick = 0
 
@@ -211,6 +213,10 @@ class PlanReporter:
         astro = self._account.research.get(ASTROPHYSICS)
         if astro is None or astro.level < 1:
             return CARGO_WAITS_ASTRO
+        priority = self._cargo_priority()
+        if priority is not None:
+            done, goal = f"{priority.owned:,.0f}", f"{priority.target:,.0f}"
+            return f"cargueros con prioridad: {done} de {goal} capacidad"
         return CARGO_WAITS_SURPLUS
 
     def _expeditions_entry(self) -> QueueEntry:

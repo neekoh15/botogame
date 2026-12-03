@@ -5,6 +5,7 @@ ships, no probes), by construction: only the items named here are ever ordered.
 """
 
 import logging
+from dataclasses import dataclass
 from typing import Protocol
 
 from ogame_bot.domain.account import Account
@@ -26,6 +27,7 @@ from ogame_bot.planner.contracts import Amounts, PlayerClass, QueueKind
 from ogame_bot.planner.dispatch_heads import find_heads
 from ogame_bot.planner.next_step import PlanWorld, pending_steps
 from ogame_bot.planner.paths import is_auto
+from ogame_bot.planner.timeline import Job
 
 logger = logging.getLogger(__name__)
 
@@ -64,11 +66,14 @@ class CargoStandingOrder:
     def __init__(self, fleet: FleetStatusSource, allocation: AllocationConfig | None = None):
         self._fleet = fleet
         self._allocation = allocation or AllocationConfig()
+        self.priority: CargoPriority | None = None
+        """Set by `run` while `cargo_first` holds the shipyard for cargo: owned and target."""
 
     async def run(self, account: Account, now: float) -> tuple[ExecutedOrder, ...]:
         """Orders the game accepted this tick."""
         astro = account.research.get(ASTROPHYSICS)
         if astro is None or astro.level < 1:
+            self.priority = None
             return ()
         status = await self._status()
         cap = _CargoCap.of(account, self._allocation, status)
@@ -88,9 +93,25 @@ class CargoStandingOrder:
                 orders.append(pathfinders)
                 stock = stock - planet.ships[EXPLORER].cost(pathfinders.amount)
                 explorers_ordered += pathfinders.amount
-            available = surplus(stock, reserves.get(planet.id, Amounts()))
-            orders.extend(await self._spend(planet, available, cap))
+            reserve = reserves.get(planet.id, Amounts())
+            orders.extend(await self._spend(planet, stock, reserve, cap))
+        self.priority = _priority(self._allocation, cap, account)
         return tuple(orders)
+
+    def blocks(self, account: Account, job: Job) -> bool:
+        """True for a shipyard or nanite upgrade while cargo has priority: it would stop the
+        shipyard. A shipyard level a cargo ship still needs is let through, or the better cargo
+        ship could never be built; nothing else a cargo ship needs is a blocker."""
+        if self.priority is None or job.item not in SHIPYARD_BLOCKERS:
+            return False
+        planet = account.planet(job.planet_id)
+        needed = {
+            item
+            for key in CARGO_KEYS
+            if key in planet.ships
+            for item in planet.ships[key].missing_requirements()
+        }
+        return job.item not in needed
 
     async def _status(self) -> FleetStatus | None:
         try:
@@ -100,27 +121,55 @@ class CargoStandingOrder:
             return None
 
     async def _spend(
-        self, planet: Planet, available: Amounts, cap: "_CargoCap"
+        self, planet: Planet, stock: Amounts, reserve: Amounts, cap: "_CargoCap"
     ) -> list[ExecutedOrder]:
-        """Cargo up to the cap, then the sinks, all within `available`."""
+        """Cargo up to the cap, then the sinks. Cargo spends the whole `stock` while it has
+        priority (below the cap with `cargo_first`), else only what `reserve` leaves; the sinks
+        only what `reserve` leaves."""
         orders: list[ExecutedOrder] = []
         cargo_key = _cargo_key(planet)
         if cargo_key is None or not cap.known:
             return orders
         per_ship = cap.per_ship(planet, cargo_key)
-        cargo = await _place(planet, cargo_key, cap.missing(per_ship), available)
+        first = self._allocation.cargo_first and cap.missing(per_ship) > 0
+        available = stock if first else surplus(stock, reserve)
+        wanted = min(cap.missing(per_ship), self._allocation.max_per_order[cargo_key])
+        cargo = await _place(planet, cargo_key, wanted, available)
         if cargo is not None:
             orders.append(cargo)
-            available = available - planet.ships[cargo_key].cost(cargo.amount)
+            stock = stock - planet.ships[cargo_key].cost(cargo.amount)
             cap.add_ordered(cargo.amount * per_ship)
         if cap.missing(per_ship) > 0:
             return orders
+        available = surplus(stock, reserve)
         for sink in self._allocation.shipyard_sinks:
             order = await _fill_sink(planet, sink.key, sink.amount, available)
             if order is not None:
                 orders.append(order)
                 available = available - planet.ships[sink.key].cost(order.amount)
         return orders
+
+
+@dataclass(frozen=True)
+class CargoPriority:
+    """Cargo capacity owned or ordered, and the cap it is being built towards."""
+
+    owned: float
+    target: float
+
+
+def _priority(
+    config: AllocationConfig, cap: "_CargoCap", account: Account
+) -> "CargoPriority | None":
+    if (
+        not config.cargo_first
+        or not cap.known
+        or not any(_cargo_key(planet) for planet in account.planets.values())
+    ):
+        return None
+    if cap.owned >= cap.target:
+        return None
+    return CargoPriority(cap.owned, cap.target)
 
 
 class _CargoCap:
@@ -156,6 +205,14 @@ class _CargoCap:
         )
         find = max_find_total(config, account.rules.universe.economy_speed, bonus, explorers > 0)
         return cls(target_capacity(slots, find, config.cargo_margin), owned, level)
+
+    @property
+    def owned(self) -> float:
+        return self._capacity
+
+    @property
+    def target(self) -> float:
+        return self._target or 0.0
 
     @property
     def known(self) -> bool:
