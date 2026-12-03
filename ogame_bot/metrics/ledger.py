@@ -113,6 +113,19 @@ class ExpeditionLedger:
         self._state.pending.append(sent)
         del self._state.pending[:-MAX_PENDING]
 
+    @property
+    def is_empty(self) -> bool:
+        """True with nothing seen and nothing pending: a first run, or a lost state file."""
+        return not self._state.seen and not self._state.pending
+
+    def baseline(self, reports: Iterable[ExpeditionReport]) -> None:
+        """Mark `reports` as seen without recording them (history from before the bot)."""
+        for report in reports:
+            if report.report_id not in self._seen:
+                self._seen.add(report.report_id)
+                self._state.seen.append(report.report_id)
+        del self._state.seen[:-MAX_SEEN]
+
     def record(self, reports: Iterable[ExpeditionReport], now: float) -> list[ExpeditionRecord]:
         """The reports not seen before, oldest first, each paired with its send; they are
         marked seen, so a later call (or a restart with the saved state) skips them."""

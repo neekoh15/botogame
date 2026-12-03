@@ -93,10 +93,15 @@ class MetricsRecorder:
     async def _poll(self, now: float) -> None:
         if not self._poll_due(now):
             return
+        first_read = self._last_poll is None
         self._last_poll = now
         parsed = await self._reports.fetch()
         if parsed.skipped:
             log.warning("%d mensajes de expedicion sin id; los salto", parsed.skipped)
+        if first_read and self._ledger.is_empty:  # old history is not a returning expedition
+            self._ledger.baseline(parsed.reports)
+            self._store.save(self._ledger.state)
+            return
         records = self._ledger.record(parsed.reports, now)
         for record in records:
             self._record_expedition(record)

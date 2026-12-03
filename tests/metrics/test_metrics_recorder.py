@@ -106,6 +106,17 @@ def test_returning_report_is_recorded_with_fill_from_what_was_sent_and_not_twice
     assert store.saved is not None and store.saved.seen == ["55"]
 
 
+def test_first_read_with_empty_state_is_a_baseline_not_a_record():
+    old = ExpeditionReport("5", ExpeditionOutcome.RESOURCES, metal=10)
+    new = ExpeditionReport("6", ExpeditionOutcome.RESOURCES, metal=20)
+    reports = Reports(ParsedMessages((old,)), ParsedMessages((old, new)))
+    recorder, _, expeditions, store = _recorder(reports)
+    asyncio.run(recorder.after_tick(NOW, _result(), [_sent()]))
+    assert expeditions.records == [] and store.saved.seen == ["5"]
+    asyncio.run(recorder.after_tick(NOW + 400, _result(), []))
+    assert [r["report_id"] for r in expeditions.records] == ["6"]
+
+
 def test_failing_report_read_never_breaks_the_tick_and_later_steps_still_run():
     recorder, ticks, _, _ = _recorder(Reports(GameError("boom")))
     asyncio.run(recorder.after_tick(NOW, _result(), []))

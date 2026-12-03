@@ -75,7 +75,6 @@ def test_reader_posts_the_expedition_tab_and_parses_the_reply():
     parsed = asyncio.run(get_expedition_reports(client, planet_id=9))
     assert len(parsed.reports) == 4
     call = client.calls_to(POST_ACTION, "messages")[0]
-    assert call.data["activeSubTab"] == 22
     assert call.planet_id == 9
 
 

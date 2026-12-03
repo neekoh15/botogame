@@ -10,7 +10,7 @@ from pathlib import Path
 from ogame_bot.bot_loop import BotLoop, queue_ends
 from ogame_bot.config import ConfigError, Settings, load_settings
 from ogame_bot.domain.expeditions import ExpeditionDispatcher, ExpeditionPolicy
-from ogame_bot.domain.factory import AccountWiring, load_account
+from ogame_bot.domain.factory import AccountWiring, load_account, load_checked_allocation
 from ogame_bot.domain.income import NullIncome
 from ogame_bot.domain.live_fleet import LiveFleetPort
 from ogame_bot.domain.live_port import LiveGamePort
@@ -58,7 +58,8 @@ def _build_bot(settings: Settings, session: SessionManager) -> BotLoop:
     recorder.restore_into(account)
     home_id = account.research_planet_id
     fleet = LiveFleetPort(client, catalog, home_id)
-    runner = AccountRunner(account, recorder, standing=[CargoStandingOrder(fleet)])
+    allocation = load_checked_allocation(manifest_file, wiring)
+    runner = AccountRunner(account, recorder, standing=[CargoStandingOrder(fleet, allocation)])
     dispatcher = ExpeditionDispatcher(
         fleet, ExpeditionPolicy(), account.planet(home_id).coords, catalog
     )
