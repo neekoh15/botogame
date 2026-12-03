@@ -9,7 +9,7 @@ import tomllib
 from pathlib import Path as FsPath
 from typing import Any
 
-from ogame_bot.domain.allocation import AllocationConfig, SinkTarget
+from ogame_bot.domain.allocation import DEFAULT_MAX_PER_ORDER, AllocationConfig, SinkTarget
 from ogame_bot.domain.ship_keys import FORBIDDEN_BUILD_KEYS
 from ogame_bot.planner.auto.contracts import (
     DEFAULT_FILL_RATIO,
@@ -39,7 +39,14 @@ __all__ = [
 ]
 
 _ALLOCATION = "allocation"
-_ALLOCATION_KEYS = {"top_score", "cargo_margin", "max_find_override", "shipyard_sinks"}
+_ALLOCATION_KEYS = {
+    "top_score",
+    "cargo_margin",
+    "max_find_override",
+    "shipyard_sinks",
+    "cargo_first",
+    "max_per_order",
+}
 _SINK_KEYS = {"key", "amount"}
 _STORAGE = "storage"
 _ENERGY = "energy"
@@ -74,6 +81,8 @@ def parse_allocation(text: str) -> AllocationConfig:
         cargo_margin=_margin(raw.get("cargo_margin", defaults.cargo_margin)),
         max_find_override=_optional_int(raw, "max_find_override"),
         shipyard_sinks=_sinks(raw.get("shipyard_sinks", [])),
+        cargo_first=_flag(raw.get("cargo_first", defaults.cargo_first)),
+        max_per_order=_max_per_order(raw.get("max_per_order")),
     )
 
 
@@ -189,6 +198,31 @@ def _margin(value: Any) -> float:
     if isinstance(value, bool) or not isinstance(value, int | float) or value < 0:
         raise DataFileError("manifest: [allocation] `cargo_margin` must be a number >= 0")
     return float(value)
+
+
+def _flag(value: Any) -> bool:
+    if not isinstance(value, bool):
+        raise DataFileError("manifest: [allocation] `cargo_first` must be true or false")
+    return value
+
+
+def _max_per_order(raw: Any) -> dict[str, int]:
+    """The defaults, with the keys the table sets replaced."""
+    limits = dict(DEFAULT_MAX_PER_ORDER)
+    if raw is None:
+        return limits
+    if not isinstance(raw, dict):
+        raise DataFileError("manifest: [allocation] `max_per_order` must be a table")
+    unknown = set(raw) - set(limits)
+    if unknown:
+        raise DataFileError(f"manifest: [allocation] max_per_order unknown keys {sorted(unknown)}")
+    for key, amount in raw.items():
+        if not _is_int(amount) or amount < 1:
+            raise DataFileError(
+                f"manifest: [allocation] max_per_order `{key}` must be an integer >= 1"
+            )
+        limits[key] = amount
+    return limits
 
 
 def _sinks(raw: Any) -> tuple[SinkTarget, ...]:

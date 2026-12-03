@@ -2,9 +2,10 @@
 and how many ships fit in both. No I/O; `standing.py` feeds it the observed state."""
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Final
 
+from ogame_bot.domain.ship_keys import CARGO_LARGE, CARGO_SMALL
 from ogame_bot.planner.contracts import Amounts
 
 DEFAULT_TOP_SCORE: Final = 178_000_000
@@ -13,6 +14,8 @@ CARGO_HYPERSPACE_BONUS: Final = 0.05
 """Extra cargo per Hyperspace Technology level, as a fraction of the base (serverData: 5 %)."""
 PATHFINDER_FIND_FACTOR: Final = 2
 """Expedition finds double when at least one pathfinder is in the fleet."""
+DEFAULT_MAX_PER_ORDER: Final = {CARGO_SMALL: 200, CARGO_LARGE: 100}
+"""Most ships of a cargo type in one shipyard order (one queue entry)."""
 CRYSTAL_DIVISOR: Final = 2
 DEUTERIUM_DIVISOR: Final = 3
 _EPSILON = 1e-6
@@ -45,13 +48,17 @@ class AllocationConfig:
 
     `top_score` is the universe's top-1 score (sets the expedition find tier);
     `cargo_margin` is the fraction of spare cargo capacity above the expected max find;
-    `max_find_override`, when set, replaces the computed metal max find of one expedition.
+    `max_find_override`, when set, replaces the computed metal max find of one expedition;
+    `cargo_first` makes cargo ships the top spending priority (full stock, before the paths)
+    until the cargo cap is reached; `max_per_order` caps the ships of one cargo order by key.
     """
 
     top_score: int = DEFAULT_TOP_SCORE
     cargo_margin: float = DEFAULT_CARGO_MARGIN
     max_find_override: int | None = None
     shipyard_sinks: tuple[SinkTarget, ...] = ()
+    cargo_first: bool = False
+    max_per_order: dict[str, int] = field(default_factory=lambda: dict(DEFAULT_MAX_PER_ORDER))
 
 
 def base_cap(top_score: int) -> int:
