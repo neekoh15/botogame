@@ -141,7 +141,9 @@ class SessionManager:
         try:
             await page.reload(wait_until="domcontentloaded", timeout=GAME_READY_TIMEOUT_MS)
         except PlaywrightError as error:
-            log.warning("No se pudo recargar la pestana del juego (%s): reingresando", type(error).__name__)
+            log.warning(
+                "No se pudo recargar la pestana del juego (%s): reingresando", type(error).__name__
+            )
             return False
         try:
             await page.wait_for_selector(
