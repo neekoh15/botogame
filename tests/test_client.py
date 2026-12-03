@@ -4,6 +4,7 @@ from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 import pytest
+from playwright.async_api import Error as PlaywrightError
 
 from ogame_bot.game.client import (
     PageGameClient,
@@ -13,7 +14,7 @@ from ogame_bot.game.client import (
     is_success,
     is_token_invalid,
 )
-from ogame_bot.game.errors import GameActionError, TokenError
+from ogame_bot.game.errors import GameActionError, GameError, PageNavigatedError, TokenError
 
 BASE = "https://s1.example.com"
 SECRET = "tok-SECRET-1"
@@ -62,11 +63,18 @@ class FakePage:
         self.tokens = tokens
         self.responses = responses
         self.fetches: list[dict[str, Any]] = []
+        self.fetch_errors: list[Exception | None] = []  # consumed one per fetch; None = ok
+        self.settled = 0
+
+    async def wait_for_load_state(self, state: str, timeout: float = 0) -> None:
+        self.settled += 1
 
     async def evaluate(self, script: str, arg: Any = None) -> Any:
         if arg is None:
             return self.tokens.pop(0)
         self.fetches.append(arg)
+        if self.fetch_errors and (error := self.fetch_errors.pop(0)) is not None:
+            raise error
         return {"status": 200, "url": arg["url"], "text": self.responses.pop(0)}
 
 
@@ -167,3 +175,42 @@ def test_post_without_any_token_raises_token_error() -> None:
     with pytest.raises(TokenError):
         asyncio.run(_client(page).post_action("p", "c", "a", {}))
     assert page.fetches == []
+
+
+NAV_ERROR = PlaywrightError(
+    "Page.evaluate: Execution context was destroyed, most likely because of a navigation"
+)
+
+
+def test_get_interrupted_by_navigation_is_retried_once_after_settling() -> None:
+    page = FakePage(["tok-fresh"], [_json(foo=1)])
+    page.fetch_errors = [NAV_ERROR]
+    assert asyncio.run(_client(page).get_json("p", "c", "a"))["foo"] == 1
+    assert len(page.fetches) == 2
+    assert page.settled == 1
+    assert page.tokens == []
+
+
+def test_get_interrupted_twice_raises_game_error_not_playwright() -> None:
+    page = FakePage(["t1", "t2"], [])
+    page.fetch_errors = [NAV_ERROR, NAV_ERROR]
+    with pytest.raises(GameError) as info:
+        asyncio.run(_client(page).get_json("p", "c", "a"))
+    assert isinstance(info.value, PageNavigatedError)
+
+
+def test_post_interrupted_by_navigation_is_not_resent() -> None:
+    page = FakePage([SECRET, "tok-fresh"], [])
+    page.fetch_errors = [NAV_ERROR]
+    with pytest.raises(PageNavigatedError, match="uncertain"):
+        asyncio.run(_client(page).post_action("p", "c", "a", {}))
+    assert len(page.fetches) == 1
+    assert page.tokens == []
+
+
+def test_other_playwright_errors_propagate_unchanged() -> None:
+    page = FakePage(["tok"], [])
+    page.fetch_errors = [PlaywrightError("Target page, context or browser has been closed")]
+    with pytest.raises(PlaywrightError, match="has been closed"):
+        asyncio.run(_client(page).get_json("p", "c", "a"))
+    assert len(page.fetches) == 1

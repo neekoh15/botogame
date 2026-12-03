@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlencode
 
+from playwright.async_api import Error as PlaywrightError
 from playwright.async_api import Page
 
 from ogame_bot.game.contracts import QueryParams
@@ -18,7 +19,7 @@ from ogame_bot.game.endpoints import (
     PLANET_SELECTOR_PARAM,
     TOKEN_FIELD,
 )
-from ogame_bot.game.errors import GameActionError, GameError, TokenError
+from ogame_bot.game.errors import GameActionError, GameError, PageNavigatedError, TokenError
 from ogame_bot.gameforge import strip_query
 
 _log = logging.getLogger(__name__)
@@ -29,6 +30,9 @@ PLANET_ID_FORM_FIELD = "planetId"
 SEND_PLANET_ID_IN_FORM = False
 _TOKEN_ERROR_RE = re.compile(r"token|session", re.IGNORECASE)
 _READ_TOKEN_JS = "() => (typeof window.token === 'string' ? window.token : null)"
+SETTLE_TIMEOUT_MS = 10_000
+"""How long to wait for the page to finish a navigation the game started on its own."""
+_NAVIGATION_ERROR_TEXT = "Execution context was destroyed"
 FETCH_TIMEOUT_MS = 30_000
 """A request that has not answered by then is aborted, so a hung one cannot block the tick."""
 _FETCH_JS = """async ({url, body, timeoutMs}) => {
@@ -170,7 +174,7 @@ class PageGameClient:
         query = {"page": PAGE_INGAME, "component": component, **(params or {})}
         url = build_url(self._base_url, query, planet_id)
         async with self._lock:
-            response = await self._fetch(url, None)
+            response = await self._fetch_get(url)
             await self._reread_token()  # navigation: the page rendered a fresh token
         if not 200 <= response.status < 300:
             raise GameError(f"GET {strip_query(url)} answered HTTP {response.status}")
@@ -219,7 +223,8 @@ class PageGameClient:
         body = None
         if form is not None:
             body = encode_form(form, await self._require_token(url), planet_id)
-        return parse_json_object((await self._fetch(url, body)).text)
+        response = await (self._fetch(url, body) if form is not None else self._fetch_get(url))
+        return parse_json_object(response.text)
 
     async def _require_token(self, url: str) -> str:
         if self._token is None:
@@ -238,10 +243,52 @@ class PageGameClient:
         return data
 
     async def _reread_token(self) -> None:
-        value = await self._page_provider().evaluate(_READ_TOKEN_JS)
+        try:
+            value = await self._evaluate(_READ_TOKEN_JS)
+        except PageNavigatedError:
+            value = await self._evaluate(_READ_TOKEN_JS)  # the page has settled by now
         self._token = value if isinstance(value, str) and value else None
+
+    async def _fetch_get(self, url: str) -> RawResponse:
+        """GET is idempotent: if the page navigated mid-request, retry once on the settled page."""
+        try:
+            return await self._fetch(url, None)
+        except PageNavigatedError:
+            _log.warning("La pagina navego durante GET %s; reintento", strip_query(url))
+            return await self._fetch(url, None)
 
     async def _fetch(self, url: str, body: str | None) -> RawResponse:
         args = {"url": url, "body": body, "timeoutMs": FETCH_TIMEOUT_MS}
-        raw = await self._page_provider().evaluate(_FETCH_JS, args)
+        try:
+            raw = await self._evaluate(_FETCH_JS, args)
+        except PageNavigatedError:
+            await self._refresh_token_quietly()
+            kind = "POST" if body is not None else "GET"
+            outcome = "outcome uncertain" if body is not None else "request interrupted"
+            raise PageNavigatedError(
+                f"page navigated during {kind} {strip_query(url)}: {outcome}"
+            ) from None
         return RawResponse(status=raw["status"], text=raw["text"])
+
+    async def _refresh_token_quietly(self) -> None:
+        try:
+            await self._reread_token()
+        except PageNavigatedError:
+            self._token = None  # re-read lazily before the next POST
+
+    async def _evaluate(self, script: str, arg: Any = None) -> Any:
+        """`page.evaluate`, turning a navigation-destroyed context into `PageNavigatedError`.
+
+        Other Playwright errors propagate unchanged. The page is given time to settle first.
+        """
+        page = self._page_provider()
+        try:
+            return await (page.evaluate(script) if arg is None else page.evaluate(script, arg))
+        except PlaywrightError as exc:
+            if _NAVIGATION_ERROR_TEXT not in str(exc):
+                raise
+        try:
+            await page.wait_for_load_state("domcontentloaded", timeout=SETTLE_TIMEOUT_MS)
+        except PlaywrightError:
+            pass  # still loading or closed: the caller's retry decides
+        raise PageNavigatedError("page navigated mid-request")

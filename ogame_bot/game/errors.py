@@ -24,5 +24,12 @@ class TokenError(GameError):
     """The anti-CSRF token is missing from the page or was rejected and could not be recovered."""
 
 
+class PageNavigatedError(GameError):
+    """The page navigated while a request was in flight (the game reloads itself on completions).
+
+    For a POST the action may or may not have reached the server: its outcome is uncertain.
+    """
+
+
 class UnknownTechError(GameError):
     """The catalog cannot resolve a technology reference (id, key or name)."""
