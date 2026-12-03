@@ -87,8 +87,8 @@ class ExpeditionSender(Protocol):
 class SessionEnsurer(Protocol):
     """`SessionManager`: puts the browser back inside the universe."""
 
-    async def ensure_session(self) -> object:
-        """Log in again if the session dropped."""
+    async def ensure_session(self, verify: bool = False) -> object:
+        """Log in again if the session dropped; `verify` reloads the tab instead of trusting it."""
         ...
 
 
@@ -243,7 +243,7 @@ class BotLoop:
 
     async def _recover(self) -> None:
         try:
-            await self._session.ensure_session()
+            await self._session.ensure_session(verify=True)
         except FATAL_ERRORS:
             raise
         except Exception as error:
