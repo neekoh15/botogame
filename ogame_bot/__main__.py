@@ -6,10 +6,13 @@ import logging
 import signal
 import sys
 import time
+from collections.abc import Callable
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 from ogame_bot.bot_loop import BotLoop, queue_ends
-from ogame_bot.config import ConfigError, Settings, load_settings
+from ogame_bot.config import DEBUG_API_DISABLED, ConfigError, Settings, load_settings
+from ogame_bot.debug_api.fleet_tap import FleetStatusTap
 from ogame_bot.domain.account import Account
 from ogame_bot.domain.expeditions import ExpeditionDispatcher, ExpeditionPolicy
 from ogame_bot.domain.factory import AccountWiring, load_account, load_checked_allocation
@@ -23,6 +26,7 @@ from ogame_bot.game.catalog import load_catalog
 from ogame_bot.game.client import PageGameClient
 from ogame_bot.game.contracts import Catalog
 from ogame_bot.game.messages import ExpeditionReportReader
+from ogame_bot.game.models import FleetStatus
 from ogame_bot.gameforge import AccountNotFoundError, NotAuthenticatedError, WrongUniverseError
 from ogame_bot.instance_lock import InstanceLock, lock_file_for
 from ogame_bot.metrics.days import DailyAccumulator
@@ -38,6 +42,9 @@ from ogame_bot.session import SessionManager
 from ogame_bot.status.fleet_probe import FleetStatusProbe
 from ogame_bot.status.names import spanish_names
 from ogame_bot.status.reporter import PlanReporter
+
+if TYPE_CHECKING:  # fastapi/uvicorn are imported lazily: a reload may run without them
+    from ogame_bot.debug_api.wiring import DebugApi
 
 log = logging.getLogger("ogame_bot")
 
@@ -59,7 +66,7 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _build_bot(settings: Settings, session: SessionManager) -> BotLoop:
+def _build_bot(settings: Settings, session: SessionManager) -> tuple[BotLoop, "DebugApi | None"]:
     """Wire the real objects: client, account (restored from progress), runner, expeditions."""
     client = PageGameClient(lambda: session.page, session.lock, settings.universe.base_url)
     catalog = load_catalog()
@@ -72,7 +79,8 @@ def _build_bot(settings: Settings, session: SessionManager) -> BotLoop:
     recorder = JsonProgressRecorder(progress_file_for(manifest_file))
     recorder.restore_into(account)
     home_id = account.research_planet_id
-    fleet = FleetStatusProbe(LiveFleetPort(client, catalog, home_id))
+    tap = FleetStatusTap(LiveFleetPort(client, catalog, home_id))
+    fleet = FleetStatusProbe(tap)
     allocation = load_checked_allocation(manifest_file, wiring)
     runner = AccountRunner(account, recorder, standing=[CargoStandingOrder(fleet, allocation)])
     dispatcher = ExpeditionDispatcher(
@@ -82,15 +90,43 @@ def _build_bot(settings: Settings, session: SessionManager) -> BotLoop:
         catalog,
         astrophysics_level=lambda: _research_level(account, ASTROPHYSICS),
     )
-    metrics = _build_metrics(settings, client, catalog, rules, home_id)
+    metrics, daily = _build_metrics(settings, client, catalog, rules, home_id)
     plan_status = PlanReporter(account, spanish_names(), fleet.slots)
-    return BotLoop(
+    api = _load_debug_api(settings, account, lambda: tap.last, lambda: daily.totals.report())
+    bot = BotLoop(
         runner,
         dispatcher,
         session,
         lambda: queue_ends(account),
         metrics=metrics,
         plan_status=plan_status,
+        publisher=api.publisher if api is not None else None,
+    )
+    return bot, api
+
+
+def _load_debug_api(
+    settings: Settings,
+    account: Account,
+    fleet_status: Callable[[], FleetStatus | None],
+    metrics_today: Callable[[], dict[str, Any]],
+) -> "DebugApi | None":
+    """The debug API, or None when it is off or fastapi/uvicorn are not installed (a reload does
+    not re-sync the venv): the bot then runs without it."""
+    if settings.debug_api_port == DEBUG_API_DISABLED:
+        return None
+    try:
+        from ogame_bot.debug_api.wiring import build_debug_api
+    except ImportError:
+        log.warning("API de debug deshabilitada: falta fastapi/uvicorn")
+        return None
+    return build_debug_api(
+        account,
+        fleet_status,
+        metrics_today,
+        settings.defense.mode.value,
+        settings.log_file,
+        settings.debug_api_port,
     )
 
 
@@ -102,15 +138,17 @@ def _research_level(account: Account, key: str) -> int:
 
 def _build_metrics(
     settings: Settings, client: PageGameClient, catalog: Catalog, rules: GameRules, home_id: int
-) -> MetricsRecorder:
-    """Wire the measurements: raw lines, the report-id state, daily files and the report reader."""
+) -> tuple[MetricsRecorder, DailyAccumulator]:
+    """Wire the measurements: raw lines, the report-id state, daily files and the report reader.
+    The accumulator is returned too: the debug API reads today's totals from it."""
     store = JsonStateStore(settings.metrics_state_file)
 
     def cargo_of(ship_id: int) -> int:
         spec = rules.items.get(catalog.resolve(ship_id).key)
         return spec.cargo if spec is not None else 0
 
-    return MetricsRecorder(
+    daily = DailyAccumulator(DailyFileWriter(settings.daily_dir), time.time())
+    recorder = MetricsRecorder(
         rules=rules,
         cargo_of=cargo_of,
         reports=ExpeditionReportReader(client, home_id),
@@ -118,8 +156,9 @@ def _build_metrics(
         expeditions=JsonlWriter(settings.expeditions_log),
         ledger=ExpeditionLedger(store.load()),
         store=store,
-        daily=DailyAccumulator(DailyFileWriter(settings.daily_dir), time.time()),
+        daily=daily,
     )
+    return recorder, daily
 
 
 def _cancel_on_stop_signals(task: asyncio.Task[None]) -> None:
@@ -147,9 +186,21 @@ async def _run(settings: Settings) -> None:
     try:
         await session.start()
         await session.ensure_session()
-        await _build_bot(settings, session).run()
+        bot, api = _build_bot(settings, session)
+        await _run_with_api(bot, api)
     finally:
         await session.close()
+
+
+async def _run_with_api(bot: BotLoop, api: "DebugApi | None") -> None:
+    """Run the bot; the debug API, if any, lives beside it and stops with it."""
+    server = asyncio.create_task(api.serve()) if api is not None else None
+    try:
+        await bot.run()
+    finally:
+        if server is not None:
+            server.cancel()
+            await asyncio.gather(server, return_exceptions=True)
 
 
 def _configure_logging(log_file: Path) -> None:
