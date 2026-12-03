@@ -7,6 +7,7 @@ from typing import Protocol
 
 from ogame_bot.domain.account import Account
 from ogame_bot.domain.items import Item, LeveledItem, UnitItem
+from ogame_bot.domain.session_errors import SESSION_ERRORS, short_message
 from ogame_bot.game.contracts import ActionResult
 from ogame_bot.game.errors import GameActionError
 from ogame_bot.planner.contracts import ItemKey, Job, PathSet, QueueKind, StepRef
@@ -92,6 +93,13 @@ class AccountRunner:
         for strategy in self.standing:
             try:
                 standing.extend(await strategy.run(self.account, now))
+            except SESSION_ERRORS as error:  # no traceback: a request body may carry the token
+                logger.warning(
+                    "standing strategy %s failed (%s): %s",
+                    type(strategy).__name__,
+                    type(error).__name__,
+                    short_message(error),
+                )
             except Exception:  # one strategy must not abort the tick
                 logger.exception("standing strategy %s failed", type(strategy).__name__)
         for planet_id in dict.fromkeys(order.planet_id for order in standing):

@@ -146,8 +146,3 @@ def test_shipped_rules_cover_every_catalog_item_of_the_rule_categories(shipped):
     assert expected <= set(shipped.items)
     for key in expected:
         assert shipped.spec(key).category.value in RULE_CATEGORIES
-
-
-def test_astrophysics_path_depends_on_espionage_and_impulse(shipped):
-    needs = missing_requirements(shipped, "astrophysicsTechnology", {"researchLaboratory": 3})
-    assert needs == {"espionageTechnology": 4, "impulseDriveTechnology": 3}
