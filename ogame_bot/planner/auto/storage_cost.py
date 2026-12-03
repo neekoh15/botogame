@@ -1,6 +1,7 @@
 """Storage rule for costs: a step that costs more of a resource than the paying planet can
 hold gets a storage upgrade ahead of it, to the lowest level that fits."""
 
+import logging
 from collections.abc import Iterator
 from dataclasses import dataclass
 
@@ -20,6 +21,8 @@ from ogame_bot.planner.paths import PathStep, auto_step_id, is_auto
 from ogame_bot.planner.specs import GameRules, ItemKey, ResourceKind
 from ogame_bot.planner.states import Amounts, QueueKind
 
+_log = logging.getLogger(__name__)
+
 _STORED = (ResourceKind.METAL, ResourceKind.CRYSTAL, ResourceKind.DEUTERIUM)
 _NO_CAP = 0
 """Cap of a resource the config does not list: its store may not be upgraded."""
@@ -35,14 +38,15 @@ class _Purchase:
     level: int | None
 
 
-@dataclass(frozen=True, kw_only=True)
-class StorageCostRule(StorageConfig):
+@dataclass(frozen=True)
+class StorageCostRule:
     """Upgrades the store of every resource whose cost exceeds what the paying planet can hold.
 
     Looks at the next research and building step of each queue and at one unit of each
     shipyard head. `game_rules` prices the steps and gives the storage buildings.
     """
 
+    config: StorageConfig
     game_rules: GameRules
 
     def __call__(self, inputs: AutoInputs) -> RuleOutput:
@@ -85,18 +89,26 @@ class StorageCostRule(StorageConfig):
                 self.game_rules.constants, int(cost), planet.levels.get(item, 0), int(capacity)
             )
         except ValueError:
+            _log.debug(
+                "no storage level fits %s %s on planet %s", resource, cost, purchase.planet_id
+            )
             return None
         return self._upgrade(purchase, item, needed, resource)
 
     def _upgrade(
         self, purchase: _Purchase, item: ItemKey, needed: int, resource: ResourceKind
     ) -> AutoStep | CapReached:
-        cap = self.caps.get(resource, _NO_CAP)
+        cap = self.config.caps.get(resource, _NO_CAP)
         if needed > cap:
             return CapReached(
-                purchase.planet_id, QueueKind.BUILDING, item, needed, cap,
-                purchase.item, purchase.level,
-            )  # fmt: skip
+                purchase.planet_id,
+                QueueKind.BUILDING,
+                item,
+                needed,
+                cap,
+                purchase.item,
+                purchase.level,
+            )
         step = PathStep(auto_step_id(item, needed), item, QueueKind.BUILDING, needed)
         return AutoStep(
             purchase.planet_id, step, AutoReason.STORAGE_FOR_COST, purchase.item, purchase.level

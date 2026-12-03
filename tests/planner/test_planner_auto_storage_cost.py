@@ -7,6 +7,7 @@ from ogame_bot.planner.auto.contracts import (
     AutoReason,
     PlanetEconomy,
     RuleOutput,
+    StorageConfig,
 )
 from ogame_bot.planner.auto.storage_cost import StorageCostRule
 from ogame_bot.planner.dispatch_types import PlanetView, WorldView
@@ -59,7 +60,7 @@ def _inputs(steps, stock=None, economies=None, planets=(1,)) -> AutoInputs:
 
 
 def _rule(caps=None) -> StorageCostRule:
-    return StorageCostRule(ALL_CAPS if caps is None else caps, game_rules=_rules())
+    return StorageCostRule(StorageConfig(ALL_CAPS if caps is None else caps), _rules())
 
 
 def _step(item, queue, target=1):
