@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from enum import Enum
 
 EXIT_OK = 0
-# Login expired / wrong universe / account not found / bad config: retrying is useless.
+# Login expired / wrong universe / bad config / no universe data: retrying is useless.
 EXIT_FATAL = 3
 # Another bot holds the profile lock; the old one may still be shutting down, so retry.
 EXIT_LOCKED = 4
@@ -55,7 +55,8 @@ def decide_on_exit(code: int, ran_for: float, backoff: Backoff) -> ExitDecision:
     if code == EXIT_FATAL:
         return ExitDecision(
             Action.STOP,
-            "Login vencido, universo o cuenta incorrectos: detengo el supervisor",
+            "Error fatal (login vencido, universo/cuenta/config incorrectos o sin datos del "
+            "universo; ver el ultimo ERROR del bot): detengo el supervisor",
             exit_code=EXIT_FATAL,
         )
     delay = backoff.next_delay(ran_for)
