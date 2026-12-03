@@ -2,6 +2,7 @@
 
 import math
 from collections.abc import Mapping
+from dataclasses import dataclass
 
 from ogame_bot.planner.auto.contracts import (
     AutoInputs,
@@ -17,6 +18,7 @@ from ogame_bot.planner.specs import GameRules, ItemKey
 from ogame_bot.planner.states import QueuedJob, QueueKind
 
 
+@dataclass(frozen=True)
 class EnergyRule:
     """Asks for one batch of solar satellites per planet whose energy is, or is about to be,
     negative once the solar plant can grow no more.
@@ -28,18 +30,15 @@ class EnergyRule:
     the same need gives the same id on every tick.
     """
 
-    def __init__(self, config: EnergyConfig, rules: GameRules) -> None:
-        self._config = config
-        self._rules = rules
+    config: EnergyConfig
+    rules: GameRules
 
     def __call__(self, inputs: AutoInputs) -> RuleOutput:
-        if not self._config.enabled:
+        if not self.config.enabled:
             return RuleOutput()
         pending = {
             step.planet_id: step
-            for step in pending_steps(
-                self._rules, inputs.paths, inputs.progress, inputs.view, inputs.queued
-            )
+            for step in pending_steps(self.rules, inputs.world)
             if step.step.queue is QueueKind.BUILDING
         }
         steps = []
@@ -56,8 +55,8 @@ class EnergyRule:
         planet = inputs.view.planets.get(planet_id)
         if economy is None or planet is None or not self._solar_capped(planet.levels, path):
             return None
-        satellite = self._rules.constants.solar_satellite_key
-        per_unit = satellite_energy(self._rules.spec(satellite), economy.max_temperature)
+        satellite = self.rules.constants.solar_satellite_key
+        per_unit = satellite_energy(self.rules.spec(satellite), economy.max_temperature)
         if per_unit <= 0:
             return None
         balance = economy.energy + per_unit * _queued_units(inputs.queued, planet_id, satellite)
@@ -71,7 +70,7 @@ class EnergyRule:
         return AutoStep(planet_id, step, AutoReason.ENERGY_DEFICIT, item, level)
 
     def _solar_capped(self, levels: Mapping[ItemKey, int], path: Path) -> bool:
-        solar = self._rules.constants.solar_plant_key
+        solar = self.rules.constants.solar_plant_key
         cap = max((s.target for s in path.steps if s.item == solar), default=0)
         return levels.get(solar, 0) >= cap
 
@@ -82,7 +81,7 @@ class EnergyRule:
             return -balance, None
         if upcoming is None:
             return 0, None
-        spec = self._rules.spec(upcoming.step.item)
+        spec = self.rules.spec(upcoming.step.item)
         return energy_use_increase(spec, upcoming.level) - balance, upcoming
 
 

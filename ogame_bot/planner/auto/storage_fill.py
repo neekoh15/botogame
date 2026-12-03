@@ -11,14 +11,13 @@ from ogame_bot.planner.auto.contracts import (
     RuleOutput,
     StorageConfig,
 )
+from ogame_bot.planner.constants import STORED_RESOURCES
 from ogame_bot.planner.dispatch_types import PlanetView
 from ogame_bot.planner.formulas.capacity import storage_key
 from ogame_bot.planner.next_step import PendingStep, pending_steps
 from ogame_bot.planner.paths import PathStep, auto_step_id
 from ogame_bot.planner.specs import GameRules, ResourceKind
 from ogame_bot.planner.states import Amounts, QueueKind
-
-_STORED = (ResourceKind.METAL, ResourceKind.CRYSTAL, ResourceKind.DEUTERIUM)
 
 
 def _amount(amounts: Amounts, resource: ResourceKind) -> float:
@@ -28,7 +27,7 @@ def _amount(amounts: Amounts, resource: ResourceKind) -> float:
 def _seconds_to_afford(cost: Amounts, stock: Amounts, rate: Amounts) -> float:
     """Seconds until `stock` grows by `rate` per second to cover `cost` (inf if never)."""
     wait = 0.0
-    for resource in _STORED:
+    for resource in STORED_RESOURCES:
         shortfall = _amount(cost, resource) - _amount(stock, resource)
         if shortfall <= 0:
             continue
@@ -50,9 +49,7 @@ class StorageFillRule:
     rules: GameRules
 
     def __call__(self, inputs: AutoInputs) -> RuleOutput:
-        pending = pending_steps(
-            self.rules, inputs.paths, inputs.progress, inputs.view, inputs.queued
-        )
+        pending = pending_steps(self.rules, inputs.world)
         steps: list[AutoStep] = []
         for planet_id, economy in inputs.economies.items():
             planet = inputs.view.planets.get(planet_id)
@@ -66,7 +63,7 @@ class StorageFillRule:
         self, planet_id: int, planet: PlanetView, economy: PlanetEconomy, start: float
     ) -> list[AutoStep]:
         steps = []
-        for resource in _STORED:
+        for resource in STORED_RESOURCES:
             if not self._fills_before(planet, economy, resource, start):
                 continue
             item = storage_key(self.rules, resource)

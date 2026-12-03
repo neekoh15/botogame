@@ -2,7 +2,7 @@
 
 from ogame_bot.game.models import Cost, TechCategory
 from ogame_bot.planner.dispatch_types import PlanetView, WorldView
-from ogame_bot.planner.next_step import pending_steps
+from ogame_bot.planner.next_step import PlanWorld, pending_steps
 from ogame_bot.planner.paths import Path, PathSet, PathSetProgress, PathStep, StepRef
 from ogame_bot.planner.specs import (
     FormulaConstants,
@@ -39,7 +39,8 @@ def _step(sid, item, queue, target):
 
 
 def _pending(paths, view, queued=(), progress=None):
-    return pending_steps(_rules(), paths, progress or PathSetProgress(), view, tuple(queued))
+    world = PlanWorld(paths, progress or PathSetProgress(), view, tuple(queued))
+    return pending_steps(_rules(), world)
 
 
 def test_idle_queue_starts_its_head():

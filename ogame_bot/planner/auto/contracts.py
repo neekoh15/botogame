@@ -10,6 +10,7 @@ from enum import StrEnum
 from typing import Protocol
 
 from ogame_bot.planner.dispatch_types import WorldView
+from ogame_bot.planner.next_step import PlanWorld
 from ogame_bot.planner.paths import PathSet, PathSetProgress, PathStep
 from ogame_bot.planner.specs import ItemKey, ResourceKind
 from ogame_bot.planner.states import Amounts, QueuedJob, QueueKind
@@ -71,6 +72,11 @@ class AutoInputs:
     view: WorldView
     queued: tuple[QueuedJob, ...]
     economies: Mapping[int, PlanetEconomy]
+
+    @property
+    def world(self) -> PlanWorld:
+        """The paths, progress, view and queued jobs, as `pending_steps` takes them."""
+        return PlanWorld(self.paths, self.progress, self.view, self.queued)
 
 
 @dataclass(frozen=True)

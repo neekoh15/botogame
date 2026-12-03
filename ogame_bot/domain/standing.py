@@ -24,7 +24,7 @@ from ogame_bot.game.contracts import FleetStatus
 from ogame_bot.game.errors import GameActionError, GameError
 from ogame_bot.planner.contracts import Amounts, PlayerClass, QueueKind
 from ogame_bot.planner.dispatch_heads import find_heads
-from ogame_bot.planner.next_step import pending_steps
+from ogame_bot.planner.next_step import PlanWorld, pending_steps
 from ogame_bot.planner.paths import is_auto
 
 logger = logging.getLogger(__name__)
@@ -194,9 +194,9 @@ def _reserves(account: Account) -> dict[int, Amounts]:
         return {}
     rules, view, queued = account.rules, account.world_view(), account.queued_jobs()
     progress = account.progress()
-    steps = pending_steps(rules, account.base_path_set(), progress, view, queued)
+    steps = pending_steps(rules, PlanWorld(account.base_path_set(), progress, view, queued))
     if account.auto_plan() is not None:
-        extended = pending_steps(rules, account.path_set(), progress, view, queued)
+        extended = pending_steps(rules, PlanWorld(account.path_set(), progress, view, queued))
         steps += tuple(step for step in extended if is_auto(step.ref))
     reserves: dict[int, Amounts] = {}
     for step in steps:
