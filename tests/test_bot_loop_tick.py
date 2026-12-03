@@ -137,3 +137,18 @@ def test_auth_failure_during_recovery_stops_the_loop():
         asyncio.run(loop.run())
 
     assert calls == ["runner", "ensure"]
+
+
+def test_failed_recoveries_back_off_and_a_good_tick_resets():
+    loop, _ = make_loop([TokenError("x")] * 6, ensure_error=RuntimeError("lobby down"))
+    waits = [asyncio.run(loop.tick()) for _ in range(6)]
+    assert waits == [60.0, 120.0, 300.0, 600.0, 600.0, 600.0]
+
+    loop, _ = make_loop(
+        [TokenError("x"), TokenError("x"), TokenError("x"), None, TokenError("x")],
+        ensure_error=RuntimeError("lobby down"),
+    )
+    for _ in range(3):
+        asyncio.run(loop.tick())
+    assert asyncio.run(loop.tick()) == 60.0
+    assert asyncio.run(loop.tick()) == 60.0
