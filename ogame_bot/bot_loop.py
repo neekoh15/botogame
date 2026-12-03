@@ -24,6 +24,8 @@ DEFAULT_SLEEP_SECONDS = 60.0
 MIN_SLEEP_SECONDS = 5.0
 RECOVERY_BACKOFF_SECONDS = (60.0, 120.0, 300.0, 600.0)
 """Waits after consecutive failed recoveries; the last one repeats."""
+TICK_TIMEOUT_SECONDS = 180.0
+"""Upper bound for one tick attempt; a hung page must not freeze the loop forever."""
 FATAL_ERRORS = (NotAuthenticatedError, WrongUniverseError, AccountNotFoundError)
 """Auth and account problems a retry cannot fix: the bot stops and `__main__` exits 1."""
 
@@ -137,6 +139,7 @@ class BotLoop:
         self._plan_status = plan_status
         self._publisher = publisher
         self._failed_recoveries = 0
+        self._recover_first = False
         self._last_plan_line: str | None = None
 
     async def run(self) -> None:
@@ -155,9 +158,19 @@ class BotLoop:
         """One tick with recovery; returns the seconds to sleep before the next one."""
         started = self._clock()
         try:
-            result = await self._attempt()
+            result = await asyncio.wait_for(self._attempt(), TICK_TIMEOUT_SECONDS)
         except FATAL_ERRORS:
             raise
+        except TimeoutError:  # our own bound; a Ctrl+C is a CancelledError and passes through
+            log.warning(
+                "Tick fallido (TimeoutError): sin respuesta en %.0f s", TICK_TIMEOUT_SECONDS
+            )
+            self._recover_first = True
+            wait = self._recovery_wait()
+            self._publish(
+                started, None, f"TimeoutError: sin respuesta en {TICK_TIMEOUT_SECONDS:.0f} s"
+            )
+            return wait
         except SESSION_ERRORS as error:  # no traceback: a request body may carry the token
             log.warning("Tick fallido (%s): %s", type(error).__name__, short_message(error))
             wait = self._recovery_wait()
@@ -197,6 +210,9 @@ class BotLoop:
         return wait
 
     async def _attempt(self) -> TickResult:
+        if self._recover_first:  # the last tick hung: the page may be dead, so reconnect first
+            await self._recover()
+            self._recover_first = False
         try:
             return await self._tick_once()
         except SESSION_ERRORS as error:

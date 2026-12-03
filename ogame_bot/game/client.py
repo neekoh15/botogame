@@ -29,8 +29,10 @@ PLANET_ID_FORM_FIELD = "planetId"
 SEND_PLANET_ID_IN_FORM = False
 _TOKEN_ERROR_RE = re.compile(r"token|session", re.IGNORECASE)
 _READ_TOKEN_JS = "() => (typeof window.token === 'string' ? window.token : null)"
-_FETCH_JS = """async ({url, body}) => {
-  const init = {credentials: 'same-origin', headers: {'X-Requested-With': 'XMLHttpRequest'}};
+FETCH_TIMEOUT_MS = 30_000
+"""A request that has not answered by then is aborted, so a hung one cannot block the tick."""
+_FETCH_JS = """async ({url, body, timeoutMs}) => {
+  const init = {signal: AbortSignal.timeout(timeoutMs), credentials: 'same-origin', headers: {'X-Requested-With': 'XMLHttpRequest'}};
   if (body !== null) {
     init.method = 'POST';
     init.body = body;
@@ -236,5 +238,6 @@ class PageGameClient:
         self._token = value if isinstance(value, str) and value else None
 
     async def _fetch(self, url: str, body: str | None) -> RawResponse:
-        raw = await self._page_provider().evaluate(_FETCH_JS, {"url": url, "body": body})
+        args = {"url": url, "body": body, "timeoutMs": FETCH_TIMEOUT_MS}
+        raw = await self._page_provider().evaluate(_FETCH_JS, args)
         return RawResponse(status=raw["status"], text=raw["text"])
