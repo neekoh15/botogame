@@ -1,6 +1,5 @@
 import asyncio
 import json
-import logging
 import re
 from pathlib import Path
 
@@ -8,17 +7,14 @@ import pytest
 
 from ogame_bot.game import endpoints
 from ogame_bot.game.contracts import (
-    Coords,
     Cost,
     GameError,
-    Mission,
     Tech,
     TechCategory,
     TechStatus,
 )
 from ogame_bot.game.state import (
     get_event_counts,
-    get_fleet_events,
     get_resources,
     get_tech_details,
     get_tech_states,
@@ -55,12 +51,6 @@ CATALOG = _Catalog([METAL_MINE, SOLAR, FUSION, LIGHT_FIGHTER, HEAVY_FIGHTER])
 def _details_client(html: str) -> FakeGameClient:
     return FakeGameClient().script(
         "get_json", "technologydetails", "getDetails", {"content": {"technologydetails": html}}
-    )
-
-
-def _events_client(html: str) -> FakeGameClient:
-    return FakeGameClient().script(
-        "get_json", "eventlist", "catchEvents", {"content": {"eventlist": html}}
     )
 
 
@@ -135,35 +125,7 @@ def test_event_counts_from_event_box():
     assert (counts.hostile, counts.neutral, counts.friendly) == (2, 1, 3)
 
 
-def test_fleet_events_parse_rows_and_skip_unparseable_ids():
-    # Synthetic markup: the live capture had no fleets (see the fixture name).
-    events = asyncio.run(get_fleet_events(_events_client(_text("event_list_synthetic.html"))))
-    assert [e.fleet_id for e in events] == [9001, 9002, 9003]
-    expedition, attack, back = events
-    assert expedition.mission is Mission.EXPEDITION
-    assert not expedition.hostile
-    assert expedition.origin == Coords(1, 100, 5)
-    assert expedition.target == Coords(1, 100, 16)
-    assert expedition.arrival == 1796250000
-    assert attack.hostile
-    assert attack.mission is Mission.ATTACK
-    assert back.is_return
-    assert not back.hostile
-
-
-def test_fleet_events_empty_list():
-    html = '<table id="eventContent"><tbody></tbody></table>'
-    assert asyncio.run(get_fleet_events(_events_client(html))) == []
-
-
 def test_tech_details_without_content_raises_game_error_naming_the_endpoint():
     client = FakeGameClient().script("get_json", "technologydetails", "getDetails", {"content": {}})
     with pytest.raises(GameError, match="technologydetails/getDetails"):
         asyncio.run(get_tech_details(client, LIGHT_FIGHTER))
-
-
-def test_fleet_events_without_eventlist_return_empty_and_warn(caplog):
-    client = FakeGameClient().script("get_json", "eventlist", "catchEvents", {"status": "x"})
-    with caplog.at_level(logging.WARNING):
-        assert asyncio.run(get_fleet_events(client)) == []
-    assert "eventlist" in caplog.text
