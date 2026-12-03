@@ -3,7 +3,14 @@
 from collections.abc import Sequence
 from dataclasses import replace
 
-from ogame_bot.planner.auto.contracts import AutoInputs, AutoPlan, AutoRule, AutoStep, CapReached
+from ogame_bot.planner.auto.contracts import (
+    AutoInputs,
+    AutoPlan,
+    AutoReason,
+    AutoRule,
+    AutoStep,
+    CapReached,
+)
 from ogame_bot.planner.constants import PLANET_QUEUES
 from ogame_bot.planner.dispatch_heads import find_heads
 from ogame_bot.planner.paths import Path, PathSet, PathStep
@@ -22,9 +29,11 @@ class AutoStepPlanner:
 
         A building or shipyard step goes right before the first unfinished step of its queue in
         its planet's path, or at the end when that queue is finished. The first rule to ask for
-        a (planet, item) wins; a step for a planet without a path is dropped.
+        a (planet, item) wins; a step for a planet without a path is dropped. An economy step is
+        dropped when an earlier rule already kept a building step for its planet.
         """
         steps: list[AutoStep] = []
+        building: set[int] = set()
         caps: list[CapReached] = []
         seen: set[tuple[int, ItemKey]] = set()
         for rule in self._rules:
@@ -33,9 +42,13 @@ class AutoStepPlanner:
             for auto in output.steps:
                 key = (auto.planet_id, auto.step.item)
                 if self._insertable(auto, inputs.paths) and key not in seen:
+                    if _redundant_economy(auto, building):
+                        continue
                     seen.add(key)
                     steps.append(auto)
-        paths = _insert(inputs, steps) if steps else inputs.paths
+                    if auto.step.queue is QueueKind.BUILDING:
+                        building.add(auto.planet_id)
+        paths = insert_auto_steps(inputs, steps) if steps else inputs.paths
         return AutoPlan(paths, tuple(steps), tuple(caps))
 
     @staticmethod
@@ -43,7 +56,12 @@ class AutoStepPlanner:
         return auto.planet_id in paths.planets and auto.step.queue in PLANET_QUEUES
 
 
-def _insert(inputs: AutoInputs, steps: list[AutoStep]) -> PathSet:
+def _redundant_economy(auto: AutoStep, building: set[int]) -> bool:
+    return auto.reason is AutoReason.ECONOMY_PULL_FORWARD and auto.planet_id in building
+
+
+def insert_auto_steps(inputs: AutoInputs, steps: Sequence[AutoStep]) -> PathSet:
+    """The paths with each step put before the first unfinished step of its queue, or at the end."""
     heads = {
         (head.planet_id, head.step.queue): head.index
         for head in find_heads(inputs.paths, inputs.progress, inputs.view)

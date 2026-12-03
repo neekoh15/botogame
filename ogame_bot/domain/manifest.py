@@ -14,6 +14,7 @@ from ogame_bot.domain.ship_keys import FORBIDDEN_BUILD_KEYS
 from ogame_bot.planner.auto.contracts import (
     DEFAULT_FILL_RATIO,
     AutoConfig,
+    EconomyConfig,
     EnergyConfig,
     StorageConfig,
 )
@@ -44,6 +45,8 @@ _STORAGE = "storage"
 _ENERGY = "energy"
 _STORAGE_KEYS = {"max", "fill_ratio"}
 _ENERGY_KEYS = {"enabled"}
+_ECONOMY = "economy"
+_ECONOMY_KEYS = {"enabled", "tolerance_minutes"}
 _STORAGE_RESOURCES = (ResourceKind.METAL, ResourceKind.CRYSTAL, ResourceKind.DEUTERIUM)
 
 
@@ -80,8 +83,8 @@ def load_allocation(file: FsPath) -> AllocationConfig:
 
 
 def parse_auto_config(text: str) -> AutoConfig:
-    """The optional `[storage]` and `[energy]` tables of an `account.toml` text; a missing table
-    leaves its rule off (None).
+    """The optional `[storage]`, `[energy]` and `[economy]` tables of an `account.toml` text; a
+    missing table leaves its rule off (None).
 
     DataFileError on invalid TOML, an unknown key, a missing or negative cap, a `fill_ratio`
     outside (0, 1] or a value of the wrong type.
@@ -93,6 +96,7 @@ def parse_auto_config(text: str) -> AutoConfig:
     return AutoConfig(
         storage=_storage(_table(data, _STORAGE, _STORAGE_KEYS)),
         energy=_energy(_table(data, _ENERGY, _ENERGY_KEYS)),
+        economy=_economy(_table(data, _ECONOMY, _ECONOMY_KEYS)),
     )
 
 
@@ -140,6 +144,18 @@ def _energy(raw: dict[str, Any] | None) -> EnergyConfig | None:
     if not isinstance(enabled, bool):
         raise DataFileError("manifest: [energy] `enabled` must be true or false")
     return EnergyConfig(enabled=enabled)
+
+
+def _economy(raw: dict[str, Any] | None) -> EconomyConfig | None:
+    if raw is None:
+        return None
+    enabled = raw.get("enabled", True)
+    if not isinstance(enabled, bool):
+        raise DataFileError("manifest: [economy] `enabled` must be true or false")
+    tolerance = raw.get("tolerance_minutes", 0.0)
+    if isinstance(tolerance, bool) or not isinstance(tolerance, int | float) or tolerance < 0:
+        raise DataFileError("manifest: [economy] `tolerance_minutes` must be a number >= 0")
+    return EconomyConfig(enabled=enabled, tolerance_minutes=float(tolerance))
 
 
 def _read(file: FsPath) -> str:
