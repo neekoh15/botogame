@@ -27,6 +27,7 @@ BROWSER_CHANNEL = "chrome"  # used by scripts/init_profile.py
 GAME_READY_TIMEOUT_MS = 60_000
 LOBBY_BUTTON_TIMEOUT_MS = 30_000
 API_TIMEOUT_MS = 20_000
+RELOAD_READY_TIMEOUT_MS = 15_000
 BLANK_URL = chrome_launcher.BLANK_URL
 REJECTED_TOKEN_STATUSES = (401, 403)
 
@@ -112,17 +113,38 @@ class SessionManager:
     def _is_connected(self) -> bool:
         return self._browser is not None and self._browser.is_connected()
 
-    async def ensure_session(self) -> Page:
-        """Return a page inside the universe, logging in again if the session dropped."""
+    async def ensure_session(self, verify: bool = False) -> Page:
+        """Return a page inside the universe, logging in again if the session dropped.
+
+        By default the check is cheap (no navigation). With `verify=True` (recovery after a
+        failed request) the stale DOM is not trusted: the bot's tab is reloaded first, so a
+        server-side session that died (e.g. after the daily restart) is detected."""
         async with self.lock:
             if not self._is_connected():
                 log.warning("Chrome desconectado, reconectando por CDP")
                 await self._connect()
+            if verify:
+                await self._reload_game_page()
             if await self.is_in_game():
                 return self.page
             log.warning("Sesion fuera del juego, reconectando a %s", self._settings.universe.label)
             await self._login()
             return self.page
+
+    async def _reload_game_page(self) -> None:
+        """Reload the bot's own game tab; a navigation error propagates (server still down).
+
+        Tabs the bot does not own are never navigated: the check then falls through to login."""
+        page = self._page
+        if page is None or page.is_closed() or page not in self._bot_pages:
+            return
+        await page.reload(wait_until="domcontentloaded", timeout=GAME_READY_TIMEOUT_MS)
+        try:
+            await page.wait_for_selector(
+                gameforge.PLAYER_NAME_SELECTOR, timeout=RELOAD_READY_TIMEOUT_MS
+            )
+        except PlaywrightError:  # no player name after the reload: is_in_game decides (login)
+            log.info("Sin #playerName tras recargar la pestana del juego")
 
     async def is_in_game(self) -> bool:
         """Check the current page without navigating: universe host and #playerName present."""

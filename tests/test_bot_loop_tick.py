@@ -58,7 +58,7 @@ class FakeSession:
         self._calls = calls
         self._error = error
 
-    async def ensure_session(self) -> None:
+    async def ensure_session(self, verify: bool = False) -> None:
         self._calls.calls.append("ensure")
         if self._error is not None:
             raise self._error

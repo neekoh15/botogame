@@ -34,7 +34,7 @@ class _Session:
     def __init__(self) -> None:
         self.ensured = 0
 
-    async def ensure_session(self) -> None:
+    async def ensure_session(self, verify: bool = False) -> None:
         self.ensured += 1
 
 

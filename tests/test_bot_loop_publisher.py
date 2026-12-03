@@ -26,7 +26,7 @@ class Expeditions:
 
 
 class Session:
-    async def ensure_session(self) -> None:
+    async def ensure_session(self, verify: bool = False) -> None:
         return None
 
 
