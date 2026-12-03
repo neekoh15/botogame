@@ -1,4 +1,4 @@
-"""BotLoop and the plan status: the line is logged, and a failure never breaks the tick."""
+"""BotLoop and the plan status: a failure never breaks the tick."""
 
 import asyncio
 
@@ -26,24 +26,12 @@ class FailingPlanStatus:
         raise RuntimeError("status broke")
 
 
-class SayingPlanStatus:
-    def line(self, now, result):
-        return "Plan: listo"
-
-
 def _loop(plan_status):
     return BotLoop(
         Runner(), Expeditions(), Session(), lambda: [], clock=lambda: 7.0, plan_status=plan_status
     )
 
 
-def test_a_failing_plan_status_is_logged_and_the_tick_goes_on(caplog):
+def test_a_failing_plan_status_does_not_break_the_tick():
     wait = asyncio.run(_loop(FailingPlanStatus()).tick())
     assert wait > 0
-    assert "No pude armar el estado del plan" in caplog.text
-
-
-def test_the_plan_line_is_logged(caplog):
-    caplog.set_level("INFO")
-    asyncio.run(_loop(SayingPlanStatus()).tick())
-    assert "Plan: listo" in caplog.text

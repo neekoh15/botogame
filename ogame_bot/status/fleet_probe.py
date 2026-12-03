@@ -22,6 +22,11 @@ class FleetStatusProbe:
         self._inner = inner
         self._last: FleetStatus | None = None
 
+    @property
+    def last(self) -> FleetStatus | None:
+        """The last status read; None before the first read."""
+        return self._last
+
     async def fleet_status(self) -> FleetStatus:
         """The inner port's status, remembered."""
         self._last = await self._inner.fleet_status()
