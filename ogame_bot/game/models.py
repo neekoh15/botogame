@@ -295,8 +295,8 @@ class FleetEvent:
     `fleet_id` is the id `recall_fleet` takes. `mission` is None for a mission number `Mission`
     does not know. `origin`/`target` are None when the markup does not give them. `arrival` is
     the server epoch seconds. `is_return` marks the way back; `hostile` marks foreign fleets
-    heading to the player. `target.kind` tells planet/debris/moon. `ship_count` is the total
-    ships when the markup gives it.
+    heading to the player. `target.kind` is the destination type when the parser fills it (it
+    may still default to PLANET). `ship_count` is the total ships when the markup gives it.
     """
 
     fleet_id: int

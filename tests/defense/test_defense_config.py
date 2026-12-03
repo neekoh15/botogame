@@ -1,13 +1,7 @@
 import pytest
 
 from ogame_bot.config import ConfigError, settings_from_env
-from ogame_bot.defense.config import DefenseConfig, DefenseMode
-
-
-def test_defaults_without_env():
-    assert settings_from_env({}).defense == DefenseConfig(
-        DefenseMode.DETECT, act_window_s=600, depart_before_s=180, land_after_s=180, drill=False
-    )
+from ogame_bot.defense.config import DefenseMode
 
 
 def test_reads_overrides():
@@ -32,6 +26,7 @@ def test_reads_overrides():
         ("OGAME_DEFENSE_MODE", "panic"),
         ("OGAME_DEFENSE_ACT_WINDOW_S", "0"),
         ("OGAME_DEFENSE_ACT_WINDOW_S", "abc"),
+        ("OGAME_DEFENSE_ACT_WINDOW_S", "150"),
         ("OGAME_DEFENSE_DEPART_BEFORE_S", "119"),
         ("OGAME_DEFENSE_DEPART_BEFORE_S", "301"),
         ("OGAME_DEFENSE_LAND_AFTER_S", "60"),

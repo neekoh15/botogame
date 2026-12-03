@@ -20,13 +20,21 @@ class ThreatKind(StrEnum):
 
 @dataclass(frozen=True)
 class Threat:
-    """A hostile fleet heading to the player; `arrival` is server epoch s."""
+    """A hostile fleet heading to the player.
+
+    `arrival` is server epoch s; `seconds_to_impact` = arrival - `observed_server_time` (the
+    snapshot's server time, never the local clock), so a responder can recompute it from
+    `arrival` with a fresh server time.
+    """
 
     fleet_id: int
     kind: ThreatKind
     origin: Coords | None
+    target: Coords | None
     arrival: int
+    observed_server_time: int
     seconds_to_impact: float
+    ship_count: int | None = None
 
 
 @dataclass(frozen=True)
@@ -49,5 +57,9 @@ class DefenseTick(Protocol):
     """One defense step, called by the loop."""
 
     async def check(self, now: float) -> DefenseOutcome:
-        """Classify threats at `now` (epoch s) and say when to check again."""
+        """Classify threats and say when to check again.
+
+        `now` is the local clock, used only by the loop; it is never compared with event times.
+        `wake_in` is seconds from `now`, derived from the server-relative `seconds_to_impact`.
+        """
         ...

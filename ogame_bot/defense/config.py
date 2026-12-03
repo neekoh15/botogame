@@ -35,6 +35,11 @@ class DefenseConfig:
     def __post_init__(self) -> None:
         if self.act_window_s <= 0:
             raise ValueError(f"OGAME_DEFENSE_ACT_WINDOW_S must be > 0, got {self.act_window_s}")
+        if self.act_window_s < self.depart_before_s:
+            raise ValueError(
+                f"OGAME_DEFENSE_ACT_WINDOW_S ({self.act_window_s}) must be >= "
+                f"OGAME_DEFENSE_DEPART_BEFORE_S ({self.depart_before_s})"
+            )
         for name, value in (
             ("OGAME_DEFENSE_DEPART_BEFORE_S", self.depart_before_s),
             ("OGAME_DEFENSE_LAND_AFTER_S", self.land_after_s),
