@@ -14,6 +14,7 @@ DEFAULT_UNIVERSE_URL = (
 )
 DEFAULT_PROFILE_DIR = "~/ogame-profiles/s279-en"
 DEFAULT_LOBBY_LANG = "en_GB"
+DEFAULT_CDP_PORT = 9333
 DEFAULT_CHECK_INTERVAL_SECONDS = 60.0
 DEFAULT_LOG_FILE = "logs/ogame_bot.log"
 DEFAULT_EXPEDITIONS_LOG = "logs/expeditions.jsonl"
@@ -58,6 +59,8 @@ class Settings:
     ticks_log: Path
     daily_dir: Path
     metrics_state_file: Path
+    cdp_port: int = DEFAULT_CDP_PORT
+    chrome_path: Path | None = None
 
 
 def parse_universe_url(url: str) -> Universe:
@@ -103,8 +106,23 @@ def _parse_lobby_lang(raw: str) -> str:
     return value
 
 
+def _parse_port(name: str, raw: str) -> int:
+    try:
+        value = int(raw)
+    except ValueError:
+        raise ConfigError(f"{name} debe ser un puerto (entero), recibido {raw!r}") from None
+    if not 1024 <= value <= 65535:
+        raise ConfigError(f"{name} debe estar entre 1024 y 65535, recibido {raw!r}")
+    return value
+
+
 def _path(env: Mapping[str, str], name: str, default: str) -> Path:
     return Path(env.get(name, default)).expanduser()
+
+
+def _optional_path(env: Mapping[str, str], name: str) -> Path | None:
+    raw = env.get(name, "").strip()
+    return Path(raw).expanduser() if raw else None
 
 
 def settings_from_env(env: Mapping[str, str]) -> Settings:
@@ -123,6 +141,8 @@ def settings_from_env(env: Mapping[str, str]) -> Settings:
         ticks_log=_path(env, "OGAME_TICKS_LOG", DEFAULT_TICKS_LOG),
         daily_dir=_path(env, "OGAME_DAILY_DIR", DEFAULT_DAILY_DIR),
         metrics_state_file=_path(env, "OGAME_METRICS_STATE_FILE", DEFAULT_METRICS_STATE_FILE),
+        cdp_port=_parse_port("OGAME_CDP_PORT", env.get("OGAME_CDP_PORT", str(DEFAULT_CDP_PORT))),
+        chrome_path=_optional_path(env, "OGAME_CHROME_PATH"),
     )
 
 
