@@ -127,6 +127,7 @@ def _build_bot(
         account.planet(home_id).coords,
         catalog,
         astrophysics_level=lambda: _research_level(account, ASTROPHYSICS),
+        census=lambda: census.last,
     )
     metrics, daily = build_metrics(settings, parts.client, catalog, parts.rules, home_id)
     watch = _build_defense(settings, parts.client, account)
