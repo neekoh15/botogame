@@ -1,5 +1,9 @@
 """Expedition policy: which ships go on each free expedition slot, and the dispatcher sending them.
 
+Every expedition gets the same share of each cargo type (and of the explorers): the total owned,
+docked plus in flight, over the expedition slots, rounded up; what does not fit stays docked for
+the next free slot. Without that total, the docked ships are split evenly over the free slots.
+
 `plan_expeditions` is pure. `ExpeditionDispatcher` reads the status through a `FleetPort`, plans
 and sends; the port adapter over the real game is `live_fleet.LiveFleetPort`.
 """
@@ -10,7 +14,10 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Protocol
 
-from ogame_bot.domain.ship_keys import CARGO_KEYS, EXPLORER
+from ogame_bot.domain.expedition_policy import ExpeditionPlan, ExpeditionPolicy
+from ogame_bot.domain.expedition_split import split_expeditions
+from ogame_bot.domain.fleet_census import FleetCensus
+from ogame_bot.domain.ship_keys import EXPLORER
 from ogame_bot.game.contracts import (
     ActionResult,
     Catalog,
@@ -23,45 +30,10 @@ from ogame_bot.game.fuel import ERROR_KEY, INSUFFICIENT_FUEL
 
 logger = logging.getLogger(__name__)
 
-PROBE = "espionageProbe"
 REFUSAL_BACKOFF_SECONDS = 600.0
 TRANSIENT_REFUSALS = ("LOCA_ERROR_INQUIRY_NOT_WORKED_TRYAGAIN",)
 """Refusals the game means as "try again" (e.g. a token raced by another order): the next
 tick retries them, with no backoff."""
-
-
-@dataclass(frozen=True)
-class ExpeditionPolicy:
-    """How the bot sends expeditions. Ship groups are catalog keys."""
-
-    position: int = 16
-    speed: int = 100  # percent, as `FleetOrder.speed`
-    holding_hours: int = 1
-    cargo_keys: tuple[str, ...] = CARGO_KEYS
-    combat_priority: tuple[str, ...] = (
-        "reaper",
-        "destroyer",
-        "bomber",
-        "interceptor",
-        "battleship",
-        "cruiser",
-        "fighterHeavy",
-        "fighterLight",
-    )
-    single_slot_excluded: tuple[str, ...] = (
-        "recycler",
-        "colonyShip",
-        "solarSatellite",
-        "resbuggy",
-        "deathstar",
-    )
-
-
-@dataclass(frozen=True)
-class ExpeditionPlan:
-    """Ships of one expedition: ship TechId to a positive count."""
-
-    ships: Mapping[TechId, int]
 
 
 @dataclass(frozen=True)
@@ -103,68 +75,20 @@ def _single_slot_plan(
     return (ExpeditionPlan(ships),) if carriers & ships.keys() else ()
 
 
-def _best_combat(
-    docked: Mapping[TechId, int], policy: ExpeditionPolicy, catalog: Catalog
-) -> TechId | None:
-    for key in policy.combat_priority:
-        ship = catalog.resolve(key).id
-        if docked.get(ship, 0) > 0:
-            return ship
-    return None
-
-
-def _one_expedition(
-    docked: Mapping[TechId, int], slots_left: int, policy: ExpeditionPolicy, catalog: Catalog
-) -> dict[TechId, int]:
-    """Ships for the next expedition out of `docked`, with `slots_left` slots still to fill."""
-    explorer = catalog.resolve(EXPLORER).id
-    ships: dict[TechId, int] = {}
-    has_explorer = docked.get(explorer, 0) > 0
-    if has_explorer:
-        ships[explorer] = 1
-    combat = _best_combat(docked, policy, catalog)
-    if combat is not None:
-        ships[combat] = 1
-    probe = catalog.resolve(PROBE).id
-    if docked.get(probe, 0) > 0:
-        ships[probe] = 1
-    shared = [explorer, *(catalog.resolve(key).id for key in policy.cargo_keys)]
-    carries = has_explorer
-    for ship in shared:
-        spare = docked.get(ship, 0) - ships.get(ship, 0)
-        floor = 0 if ship == explorer else 1  # a cargo is never held back: it fills a slot
-        share = max(floor, spare // slots_left) if slots_left > 1 else spare
-        share = min(share, spare)
-        if share > 0:
-            ships[ship] = ships.get(ship, 0) + share
-            carries = carries or ship != explorer
-    return ships if carries else {}
-
-
-def _multi_slot_plans(
-    status: FleetStatus, free: int, policy: ExpeditionPolicy, catalog: Catalog
-) -> tuple[ExpeditionPlan, ...]:
-    docked = {ship: n for ship, n in status.ships.items() if n > 0}
-    plans: list[ExpeditionPlan] = []
-    for slots_left in range(free, 0, -1):
-        ships = _one_expedition(docked, slots_left, policy, catalog)
-        if not ships:
-            break
-        plans.append(ExpeditionPlan(ships))
-        for ship, count in ships.items():
-            docked[ship] -= count
-    return tuple(plans)
-
-
 def plan_expeditions(
-    status: FleetStatus, policy: ExpeditionPolicy, catalog: Catalog
+    status: FleetStatus,
+    policy: ExpeditionPolicy,
+    catalog: Catalog,
+    totals: Mapping[TechId, int] | None = None,
 ) -> tuple[ExpeditionPlan, ...]:
     """One plan per expedition to send now, in send order (see the policy in the module docs).
 
     Single-slot capacity (`min(expeditions_max, fleets_max) == 1`): everything that flies except
     the excluded ships. Otherwise each expedition takes 1 explorer, the best combat ship, 1 probe
-    and an even share of the cargo and extra explorers over the slots still to fill; the last
-    takes the rest.
+    and, of each cargo type and of the explorers, min(docked, ceil(total / expedition slots)),
+    where `totals` is what the account owns of each type, docked plus in flight; the rest stays
+    docked for the next free slot. Without `totals` (None: the ships in flight are unknown) the
+    docked ships are split evenly over the free slots and the last takes the rest.
     No expedition leaves without cargo or an explorer, in either regime.
     """
     free = free_slots(status)
@@ -172,7 +96,7 @@ def plan_expeditions(
         return ()
     if min(status.expeditions_max, status.fleets_max) == 1:
         return _single_slot_plan(status, policy, catalog)
-    return _multi_slot_plans(status, free, policy, catalog)
+    return split_expeditions(status, free, policy, (catalog, totals))
 
 
 class ExpeditionDispatcher:
@@ -190,12 +114,14 @@ class ExpeditionDispatcher:
         catalog: Catalog,
         clock: Callable[[], float] = time.monotonic,
         astrophysics_level: Callable[[], int] | None = None,
+        census: Callable[[], FleetCensus | None] = lambda: None,
     ) -> None:
         self._port = port
         self._policy = policy
         self._catalog = catalog
         self._clock = clock
         self._astrophysics_level = astrophysics_level
+        self._census = census
         self._target = Coords(
             home_coords.galaxy, home_coords.system, policy.position, home_coords.kind
         )
@@ -223,6 +149,14 @@ class ExpeditionDispatcher:
         if not _transient(result.message):
             self._remember_refusal(status)
 
+    def _totals(self) -> dict[TechId, int] | None:
+        """What the account owns of each ship type (docked plus in flight), from the census the
+        tick already read; None when there is none or its in-flight ships are unknown."""
+        census = self._census()
+        if census is None or not census.in_flight_known:
+            return None
+        return {self._catalog.resolve(key).id: census.total(key) for key in census.keys()}
+
     async def advance(self) -> tuple[SentExpedition, ...]:
         """Plan from the current status and send each plan in order.
 
@@ -236,7 +170,7 @@ class ExpeditionDispatcher:
         if status.expeditions_max <= 0 or self._backing_off(status):
             return ()
         sent: list[SentExpedition] = []
-        for plan in plan_expeditions(status, self._policy, self._catalog):
+        for plan in plan_expeditions(status, self._policy, self._catalog, self._totals()):
             try:
                 result = await self._port.send_expedition(plan.ships, self._target, self._policy)
             except GameActionError as err:
