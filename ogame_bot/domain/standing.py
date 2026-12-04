@@ -12,6 +12,7 @@ from ogame_bot.domain.allocation import (
     AllocationConfig,
     surplus,
 )
+from ogame_bot.domain.cargo_budget import CargoBudget
 from ogame_bot.domain.cargo_cap import CargoCap, CargoPriority, cargo_priority
 from ogame_bot.domain.items import ShipType
 from ogame_bot.domain.path_runner import ExecutedOrder
@@ -61,6 +62,7 @@ class CargoStandingOrder:
     def __init__(self, fleet: FleetStatusSource, allocation: AllocationConfig | None = None):
         self._fleet = fleet
         self._allocation = allocation or AllocationConfig()
+        self._budget = CargoBudget(self._allocation.cargo_share)
         self.priority: CargoPriority | None = None
         """Set by `run` while `cargo_first` holds the shipyard for cargo: owned and target."""
 
@@ -89,7 +91,7 @@ class CargoStandingOrder:
                 stock = stock - planet.ships[EXPLORER].cost(pathfinders.amount)
                 explorers_ordered += pathfinders.amount
             reserve = reserves.get(planet.id, Amounts())
-            orders.extend(await self._spend(planet, stock, reserve, cap))
+            orders.extend(await self._spend(planet, stock, reserve, cap, now))
         self.priority = cargo_priority(
             self._allocation, cap, any(_cargo_key(p) for p in account.planets.values())
         )
@@ -103,23 +105,35 @@ class CargoStandingOrder:
             return None
 
     async def _spend(
-        self, planet: Planet, stock: Amounts, reserve: Amounts, cap: "CargoCap"
+        self, planet: Planet, stock: Amounts, reserve: Amounts, cap: "CargoCap", now: float
     ) -> list[ExecutedOrder]:
-        """Cargo up to the cap, then the sinks. Cargo spends the whole `stock` while it has
-        priority (below the cap with `cargo_first`), else only what `reserve` leaves; the sinks
-        only what `reserve` leaves."""
+        """Cargo up to the cap, then the sinks. Cargo spends the `stock` (within the planet's
+        `cargo_share` budget when that is below 1) while it has priority (below the cap with
+        `cargo_first`), else only what `reserve` leaves; the sinks only what `reserve` leaves."""
         orders: list[ExecutedOrder] = []
         cargo_key = _cargo_key(planet)
         if cargo_key is None or not cap.known:
             return orders
         per_ship = cap.per_ship(planet, cargo_key)
         first = self._allocation.cargo_first and cap.missing(per_ship) > 0
-        available = stock if first else surplus(stock, reserve)
+        shared = first and self._allocation.cargo_share < 1
+        if shared:
+            economy = planet.economy()
+            if economy is None:
+                logger.debug("standing: planet %s rate unreadable, no cargo", planet.id)
+                return orders
+            self._budget.accrue(planet.id, economy.rate, now)
+            available = self._budget.available(planet.id, stock)
+        else:
+            available = stock if first else surplus(stock, reserve)
         wanted = min(cap.missing(per_ship), self._allocation.max_per_order[cargo_key])
         cargo = await _place(planet, cargo_key, wanted, available)
         if cargo is not None:
             orders.append(cargo)
-            stock = stock - planet.ships[cargo_key].cost(cargo.amount)
+            spent = planet.ships[cargo_key].cost(cargo.amount)
+            stock = stock - spent
+            if shared:
+                self._budget.spend(planet.id, spent)
             cap.add_ordered(cargo.amount * per_ship)
         if cap.missing(per_ship) > 0:
             return orders
