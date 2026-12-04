@@ -21,8 +21,9 @@ from ogame_bot.domain.account import Account
 from ogame_bot.domain.allocation import AllocationConfig
 from ogame_bot.domain.expeditions import ExpeditionDispatcher, ExpeditionPolicy
 from ogame_bot.domain.factory import AccountWiring, load_account, load_checked_allocation
+from ogame_bot.domain.fleet_census import CensusReader, FleetCensus
 from ogame_bot.domain.income import NullIncome
-from ogame_bot.domain.live_fleet import LiveFleetPort
+from ogame_bot.domain.live_fleet import LiveFleetPort, LiveMovements
 from ogame_bot.domain.live_port import LiveGamePort
 from ogame_bot.domain.manifest import load_auto_config
 from ogame_bot.domain.path_runner import AccountRunner
@@ -46,7 +47,6 @@ from ogame_bot.reload_process import launch_bot, make_change_detector
 from ogame_bot.reload_supervisor import ReloadSupervisor
 from ogame_bot.session import SessionManager
 from ogame_bot.status.fleet_probe import FleetStatusProbe
-from ogame_bot.status.movement_capture import CapturingFleetPort, MovementCapture
 from ogame_bot.status.names import spanish_names
 from ogame_bot.status.reporter import PlanReporter
 from ogame_bot.universe_wiring import load_universe
@@ -102,8 +102,7 @@ def _build_account(
     wire_auto_rules(account, load_auto_config(manifest_file), rules)
     recorder = JsonProgressRecorder(progress_file_for(manifest_file))
     recorder.restore_into(account)
-    live_fleet = LiveFleetPort(client, catalog, account.research_planet_id)
-    fleet = FleetStatusProbe(CapturingFleetPort(live_fleet, MovementCapture(client)))
+    fleet = FleetStatusProbe(LiveFleetPort(client, catalog, account.research_planet_id))
     allocation = load_checked_allocation(manifest_file, wiring)
     return _AccountParts(client, catalog, rules, account, recorder, fleet, allocation)
 
@@ -119,7 +118,8 @@ def _build_bot(
     parts = _build_account(settings, session, universe)
     account, fleet, catalog = parts.account, parts.fleet, parts.catalog
     home_id = account.research_planet_id
-    cargo = CargoStandingOrder(parts.fleet, parts.allocation)
+    census = CensusReader(LiveMovements(parts.client, catalog), spanish_names())
+    cargo = CargoStandingOrder(parts.fleet, parts.allocation, census)
     runner = _build_runner(parts, cargo)
     dispatcher = ExpeditionDispatcher(
         fleet,
@@ -131,7 +131,12 @@ def _build_bot(
     metrics, daily = build_metrics(settings, parts.client, catalog, parts.rules, home_id)
     watch = _build_defense(settings, parts.client, account)
     api = _load_debug_api(
-        settings, account, lambda: fleet.last, lambda: daily.totals.report(), lambda: watch.threats
+        settings,
+        account,
+        lambda: fleet.last,
+        lambda: daily.totals.report(),
+        lambda: watch.threats,
+        lambda: census.last,
     )
     bot = BotLoop(
         runner,
@@ -165,6 +170,7 @@ def _load_debug_api(
     fleet_status: Callable[[], FleetStatus | None],
     metrics_today: Callable[[], dict[str, Any]],
     threats: Callable[[], Sequence[Threat]] = lambda: (),
+    census: Callable[[], FleetCensus | None] = lambda: None,
 ) -> "DebugApi | None":
     """The debug API, or None when it is off or fastapi/uvicorn are not installed (a reload does
     not re-sync the venv): the bot then runs without it."""
@@ -183,6 +189,7 @@ def _load_debug_api(
         settings.log_file,
         settings.debug_api_port,
         threats,
+        census,
     )
 
 

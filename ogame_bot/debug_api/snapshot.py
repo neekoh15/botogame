@@ -55,6 +55,14 @@ class ThreatView(_Frozen):
     ship_count: int | None
 
 
+class CensusEntry(_Frozen):
+    """One ship type of the whole fleet; `in_flight` is None when the movements were unreadable."""
+
+    planet: int
+    in_flight: int | None
+    total: int
+
+
 class StateView(_Frozen):
     planets: tuple[PlanetState, ...]
     research: dict[str, int]
@@ -62,6 +70,7 @@ class StateView(_Frozen):
     fleet: FleetSlots | None
     fleet_events: tuple[str, ...] = ()
     threats: tuple[ThreatView, ...] = ()
+    fleet_census: dict[str, CensusEntry] | None = None
 
 
 class HeadWaitView(_Frozen):

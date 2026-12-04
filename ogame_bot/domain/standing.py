@@ -15,6 +15,7 @@ from ogame_bot.domain.allocation import (
 )
 from ogame_bot.domain.cargo_budget import CargoBudget
 from ogame_bot.domain.cargo_cap import CargoCap, CargoPriority, cargo_priority
+from ogame_bot.domain.fleet_census import CensusReader, FleetCensus
 from ogame_bot.domain.items import ShipType
 from ogame_bot.domain.path_runner import ExecutedOrder
 from ogame_bot.domain.planet import Planet
@@ -54,15 +55,21 @@ class CargoStandingOrder:
     capacity reaches expedition slots x max find x (1 + margin); only then do the sinks run,
     in list order, each up to its target amount on that planet.
 
-    Slots come from `fleet`, which reads the research (home) planet: only that planet tops up
-    pathfinders, from its own docked count and the in-flight expeditions. Cargo ships out on
-    a mission are not visible (`FleetStatus.ships` is what is docked), so they do not count
-    toward the cap.
+    Slots come from `fleet`, which reads the research (home) planet: only that planet orders
+    pathfinders. With a `census` reader the cap and the pathfinder top-up count the whole fleet,
+    docked and in flight; without it, or when the movements cannot be read, the cap counts the
+    docked cargo and the top-up the home planet's pathfinders plus the expeditions out.
     """
 
-    def __init__(self, fleet: FleetStatusSource, allocation: AllocationConfig | None = None):
+    def __init__(
+        self,
+        fleet: FleetStatusSource,
+        allocation: AllocationConfig | None = None,
+        census: CensusReader | None = None,
+    ):
         self._fleet = fleet
         self._allocation = allocation or AllocationConfig()
+        self._census = census
         self._budget = CargoBudget(self._allocation.cargo_share)
         self.priority: CargoPriority | None = None
         """Set by `run` while `cargo_first` holds the shipyard for cargo: owned and target."""
@@ -74,7 +81,8 @@ class CargoStandingOrder:
             self.priority = None
             return ()
         status = await self._status()
-        cap = CargoCap.of(account, self._allocation, status)
+        census = await self._census.read(account, status) if self._census is not None else None
+        cap = CargoCap.of(account, self._allocation, status, census)
         reserves = _reserves(account)
         orders: list[ExecutedOrder] = []
         explorers_ordered = 0
@@ -85,7 +93,7 @@ class CargoStandingOrder:
             stock = planet.stock
             wanted = 0
             if planet.id == account.research_planet_id:  # the planet `fleet` reads
-                wanted = _explorer_wanted(planet, explorers_ordered, status)
+                wanted = _explorer_wanted(planet, explorers_ordered, status, census)
             pathfinders = await _place(planet, EXPLORER, wanted, stock)
             if pathfinders is not None:
                 orders.append(pathfinders)
@@ -163,12 +171,21 @@ class _Funds:
     reserve: Amounts
 
 
-def _explorer_wanted(planet: Planet, explorers_ordered: int, status: FleetStatus | None) -> int:
+def _explorer_wanted(
+    planet: Planet, explorers_ordered: int, status: FleetStatus | None, census: FleetCensus | None
+) -> int:
+    """Pathfinders to order: the slots minus the pathfinders owned. Owned is the census total
+    (docked anywhere plus in flight); when in flight is unknown, this planet's docked ones plus
+    one per expedition out."""
     explorer = planet.ships.get(EXPLORER)
     if status is None or explorer is None or not explorer.requirements_met():
         return 0
     slots = min(status.expeditions_max, status.fleets_max)
-    return slots - (explorer.amount + status.expeditions_used + explorers_ordered)
+    if census is not None and census.in_flight_known:
+        owned = census.total(EXPLORER)
+    else:
+        owned = explorer.amount + status.expeditions_used
+    return slots - (owned + explorers_ordered)
 
 
 def _reserves(account: Account) -> dict[int, Amounts]:

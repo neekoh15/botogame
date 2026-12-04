@@ -129,6 +129,8 @@ COMPONENT_OVERVIEW = "overview"
 """Overview page: holds the building, research and shipyard production boxes."""
 COMPONENT_FLEETDISPATCH = "fleetdispatch"
 """Fleet dispatch page: JS vars with the fleet slots and the ships on the planet."""
+COMPONENT_MOVEMENT = "movement"
+"""Fleet movement page: one block per own fleet in flight, with its ships."""
 
 # --- tech list pages (GET page=ingame&component=<name>)
 CATEGORY_COMPONENTS: Mapping[TechCategory, tuple[str, ...]] = {
