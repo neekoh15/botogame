@@ -153,8 +153,10 @@ def test_send_fleet_refuses_unavailable_mission_without_sending() -> None:
 
 
 def test_send_fleet_refuses_invalid_target_without_sending() -> None:
-    client = FakeGameClient().script(
-        POST_ACTION, "fleetdispatch", "checkTarget", GameActionError("invalid target")
+    client = (
+        FakeGameClient()
+        .script(GET_HTML, "fleetdispatch", None, PAGE)
+        .script(POST_ACTION, "fleetdispatch", "checkTarget", GameActionError("invalid target"))
     )
     result = asyncio.run(send_fleet(client, FakeCatalog(), _order(), planet_id=None))
 
@@ -200,3 +202,14 @@ def test_recall_fleet_posts_fleet_id() -> None:
 
     assert result.ok
     assert client.calls_to(POST_ACTION, "movement", "recallFleet")[0].data == {"fleetId": 4242}
+
+
+def test_send_fleet_reads_the_page_before_check_target_so_send_keeps_its_token() -> None:
+    client = _client({"3": True})
+    assert asyncio.run(send_fleet(client, FakeCatalog(), _order(), planet_id=None)).ok
+    order = [(c.method, c.action) for c in client.calls]
+    assert order == [
+        (GET_HTML, None),
+        (POST_ACTION, "checkTarget"),
+        (POST_ACTION, "sendFleet"),
+    ]
