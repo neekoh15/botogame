@@ -19,6 +19,7 @@ from ogame_bot.game.contracts import (
     GameActionError,
     TechId,
 )
+from ogame_bot.game.fuel import ERROR_KEY, INSUFFICIENT_FUEL
 
 logger = logging.getLogger(__name__)
 
@@ -199,6 +200,7 @@ class ExpeditionDispatcher:
             home_coords.galaxy, home_coords.system, policy.position, home_coords.kind
         )
         self._refused_status: FleetStatus | None = None
+        self._fuel_wait: int | None = None  # fuel the last tick waited for
         self._retry_at = 0.0
 
     def _backing_off(self, status: FleetStatus) -> bool:
@@ -207,6 +209,19 @@ class ExpeditionDispatcher:
     def _remember_refusal(self, status: FleetStatus) -> None:
         self._refused_status = status
         self._retry_at = self._clock() + REFUSAL_BACKOFF_SECONDS
+
+    def _on_refused(self, result: ActionResult, status: FleetStatus, plan: ExpeditionPlan) -> None:
+        """Log a refusal and decide the retry: no deuterium or a "try again" waits for the next
+        tick; anything else backs off. A fuel wait is logged once per change of the fuel needed."""
+        if result.raw.get(ERROR_KEY) == INSUFFICIENT_FUEL:
+            needed = result.raw.get("needed")
+            if needed != self._fuel_wait:
+                logger.warning("expedition waits: %s; ships %s", result.message, dict(plan.ships))
+            self._fuel_wait = needed
+            return
+        logger.warning("expedition refused: %s; ships %s", result.message, dict(plan.ships))
+        if not _transient(result.message):
+            self._remember_refusal(status)
 
     async def advance(self) -> tuple[SentExpedition, ...]:
         """Plan from the current status and send each plan in order.
@@ -229,10 +244,9 @@ class ExpeditionDispatcher:
                 self._remember_refusal(status)
                 break
             if not result.ok:
-                logger.warning("expedition refused: %s; ships %s", result.message, dict(plan.ships))
-                if not _transient(result.message):
-                    self._remember_refusal(status)
+                self._on_refused(result, status, plan)
                 break
+            self._fuel_wait = None
             logger.info("expedition sent to %s: ships %s", self._target, dict(plan.ships))
             sent.append(SentExpedition(plan, self._target))
         return tuple(sent)

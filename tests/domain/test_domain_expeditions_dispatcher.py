@@ -6,6 +6,7 @@ from collections.abc import Mapping
 from ogame_bot.domain.expeditions import ExpeditionDispatcher, ExpeditionPolicy
 from ogame_bot.game.catalog import load_catalog
 from ogame_bot.game.contracts import ActionResult, Coords, FleetStatus, GameActionError, TechId
+from ogame_bot.game.fuel import INSUFFICIENT_FUEL
 
 CATALOG = load_catalog()
 HOME = Coords(2, 77, 8)
@@ -117,3 +118,30 @@ def test_a_try_again_refusal_is_retried_next_tick() -> None:
     asyncio.run(dispatcher.advance())
     assert len(asyncio.run(dispatcher.advance())) == 1
     assert len(port.sent) == 2
+
+
+def test_a_fuel_shortage_is_retried_next_tick_without_backoff() -> None:
+    short = ActionResult(
+        ok=False, message="falta deuterio", raw={"error": INSUFFICIENT_FUEL, "needed": 259}
+    )
+    port, dispatcher = _dispatcher(
+        FleetStatus(0, 10, 0, 1, {LARGE: 2}), [short, short, ActionResult(ok=True)], [0.0]
+    )
+    assert asyncio.run(dispatcher.advance()) == ()
+    assert asyncio.run(dispatcher.advance()) == ()
+    assert len(asyncio.run(dispatcher.advance())) == 1
+    assert len(port.sent) == 3
+
+
+def test_a_fuel_shortage_is_logged_once_until_the_amount_changes(caplog) -> None:
+    def short(needed: int) -> ActionResult:
+        return ActionResult(
+            ok=False, message="falta", raw={"error": INSUFFICIENT_FUEL, "needed": needed}
+        )
+
+    results = [short(259), short(259), short(300)]
+    _, dispatcher = _dispatcher(FleetStatus(0, 10, 0, 1, {LARGE: 2}), results, [0.0])
+    with caplog.at_level("WARNING"):
+        for _ in results:
+            asyncio.run(dispatcher.advance())
+    assert len(caplog.records) == 2
