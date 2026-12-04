@@ -1,6 +1,7 @@
 """Fleet dispatch: target check, send form, recall."""
 
 import asyncio
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -17,8 +18,10 @@ from ogame_bot.game.contracts import (
     UnknownTechError,
 )
 from ogame_bot.game.fleet import check_target, recall_fleet, send_fleet
-from tests.fakes import POST_ACTION, FakeGameClient
+from ogame_bot.game.fuel import INSUFFICIENT_FUEL
+from tests.fakes import GET_HTML, POST_ACTION, FakeGameClient
 
+PAGE = (Path(__file__).parent / "fixtures" / "game" / "fleetdispatch.html").read_text("utf-8")
 SMALL_CARGO = 202
 METAL_MINE = 1
 TARGET = Coords(2, 77, 11)
@@ -30,7 +33,12 @@ class FakeCatalog:
         mine = Tech(METAL_MINE, "metalMine", "Metal Mine", TechCategory.BUILDING, "supplies")
         colony = Tech(208, "colonyShip", "Colony Ship", TechCategory.SHIP, "shipyard")
         recycler = Tech(209, "recycler", "Recycler", TechCategory.SHIP, "shipyard")
-        self._techs = {t.id: t for t in (cargo, mine, colony, recycler)}
+        extra = [
+            Tech(203, "transporterLarge", "Large Cargo", TechCategory.SHIP, "shipyard"),
+            Tech(204, "fighterLight", "Light Fighter", TechCategory.SHIP, "shipyard"),
+            Tech(210, "espionageProbe", "Espionage Probe", TechCategory.SHIP, "shipyard"),
+        ]
+        self._techs = {t.id: t for t in (cargo, mine, colony, recycler, *extra)}
         self._by_key = {t.key: t for t in self._techs.values()}
 
     def resolve(self, ref: str | int) -> Tech:
@@ -48,7 +56,7 @@ class FakeCatalog:
         return list(self._techs.values())
 
 
-def _client(orders: object) -> FakeGameClient:
+def _client(orders: object, deuterium: int = 324) -> FakeGameClient:
     check = {
         "status": "success",
         "orders": orders,
@@ -59,6 +67,7 @@ def _client(orders: object) -> FakeGameClient:
     }
     return (
         FakeGameClient()
+        .script(GET_HTML, "fleetdispatch", None, PAGE.replace("= 324;", f"= {deuterium};"))
         .script(POST_ACTION, "fleetdispatch", "checkTarget", check)
         .script(POST_ACTION, "fleetdispatch", "sendFleet", {"success": True, "redirectUrl": "x"})
         .script(POST_ACTION, "movement", "recallFleet", {"success": True})
@@ -152,6 +161,28 @@ def test_send_fleet_refuses_invalid_target_without_sending() -> None:
     assert not result.ok
     assert result.message == "invalid target"
     assert client.calls_to(POST_ACTION, "fleetdispatch", "sendFleet") == []
+
+
+def test_send_fleet_refuses_when_deuterium_does_not_cover_the_fuel() -> None:
+    client = _client({"15": True}, deuterium=258)
+    ships = {SMALL_CARGO: 35, 203: 18, 204: 1, 210: 1}
+    order = _order(
+        ships=ships, mission=Mission.EXPEDITION, holding_hours=1, target=Coords(2, 77, 16)
+    )
+    result = asyncio.run(send_fleet(client, FakeCatalog(), order, planet_id=None))
+
+    assert not result.ok
+    assert result.raw == {"error": INSUFFICIENT_FUEL, "needed": 259, "available": 258}
+    assert client.calls_to(POST_ACTION, "fleetdispatch", "sendFleet") == []
+
+
+def test_send_fleet_sends_when_deuterium_just_covers_the_fuel() -> None:
+    client = _client({"15": True}, deuterium=259)
+    ships = {SMALL_CARGO: 35, 203: 18, 204: 1, 210: 1}
+    order = _order(
+        ships=ships, mission=Mission.EXPEDITION, holding_hours=1, target=Coords(2, 77, 16)
+    )
+    assert asyncio.run(send_fleet(client, FakeCatalog(), order, planet_id=None)).ok
 
 
 def test_send_fleet_rejects_non_ship_before_any_request() -> None:

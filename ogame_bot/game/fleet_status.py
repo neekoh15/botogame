@@ -8,16 +8,9 @@ import re
 
 from ogame_bot.game import endpoints
 from ogame_bot.game.contracts import FleetStatus, GameClient, GameError
+from ogame_bot.game.page_vars import js_int_var
 
-_VAR_TEMPLATE = r"\bvar\s+{name}\s*=\s*(\d+)\s*;"
 _SHIPS_RE = re.compile(r"\bvar\s+shipsOnPlanet\s*=\s*(\[.*?\])\s*;", re.DOTALL)
-
-
-def _int_var(html: str, name: str) -> int:
-    match = re.search(_VAR_TEMPLATE.format(name=name), html)
-    if match is None:
-        raise GameError(f"fleetdispatch page without the JS var {name}")
-    return int(match.group(1))
 
 
 def _ships(html: str) -> dict[int, int]:
@@ -35,10 +28,10 @@ def _ships(html: str) -> dict[int, int]:
 def parse_fleet_status(html: str) -> FleetStatus:
     """`FleetStatus` from the fleetdispatch HTML; `GameError` when a var is missing."""
     return FleetStatus(
-        fleets_used=_int_var(html, "fleetCount"),
-        fleets_max=_int_var(html, "maxFleetCount"),
-        expeditions_used=_int_var(html, "expeditionCount"),
-        expeditions_max=_int_var(html, "maxExpeditionCount"),
+        fleets_used=js_int_var(html, "fleetCount"),
+        fleets_max=js_int_var(html, "maxFleetCount"),
+        expeditions_used=js_int_var(html, "expeditionCount"),
+        expeditions_max=js_int_var(html, "maxExpeditionCount"),
         ships=_ships(html),
     )
 

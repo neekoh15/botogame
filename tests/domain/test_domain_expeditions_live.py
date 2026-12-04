@@ -19,6 +19,12 @@ PAGE = """
 var fleetCount = 1; var maxFleetCount = 4;
 var expeditionCount = 0; var maxExpeditionCount = 3;
 var shipsOnPlanet = [{"id": 203, "number": 12}, {"id": 219, "number": 0}];
+var MAX_GALAXY = 6; var MAX_SYSTEM = 499; var DONUT_GALAXY = 1; var DONUT_SYSTEM = 1;
+var SPEEDFAKTOR_FLEET_PEACEFUL = 4; var SPEEDFAKTOR_FLEET_WAR = 3;
+var SPEEDFAKTOR_FLEET_HOLDING = 3; var SPEED_FLEET_MOON_DESTRUCTION = 310;
+var shipsData = {"203": {"fuelConsumption": 50, "speed": 9000}};
+var currentPlanet = {"galaxy": 2, "system": 77, "position": 8, "type": 1};
+var deuteriumOnPlanet = 5000; var emptySystems = 0; var inactiveSystems = 0;
 </script>
 """
 

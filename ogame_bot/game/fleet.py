@@ -8,6 +8,7 @@ parameter building lives here too: `FleetOrder` is already validated, this modul
 to the form fields in `endpoints`.
 """
 
+import logging
 from collections.abc import Mapping
 from typing import Any
 
@@ -57,7 +58,11 @@ from ogame_bot.game.endpoints import (
     SEND_FLEET,
     ship_field,
 )
+from ogame_bot.game.fuel import ERROR_KEY, INSUFFICIENT_FUEL, fleet_fuel
+from ogame_bot.game.fuel_page import get_fleet_dispatch
 from ogame_bot.game.models import HOLDING_MISSIONS
+
+logger = logging.getLogger(__name__)
 
 NO_UNION = 0
 NO_HOLDING_TIME = 0
@@ -161,6 +166,20 @@ def _send_form(order: FleetOrder) -> dict[str, int]:
     return form
 
 
+async def _fuel_shortage(
+    client: GameClient, order: FleetOrder, planet_id: int | None
+) -> tuple[int, ActionResult | None]:
+    """The fuel the game charges for `order` and, when the planet's deuterium falls short, the
+    not-ok result that refuses the send."""
+    page = await get_fleet_dispatch(client, planet_id=planet_id)
+    fuel = fleet_fuel(page, order)
+    if fuel <= page.deuterium:
+        return fuel, None
+    message = f"falta deuterio para el combustible: necesita {fuel}, hay {page.deuterium}"
+    raw = {ERROR_KEY: INSUFFICIENT_FUEL, "needed": fuel, "available": page.deuterium}
+    return fuel, ActionResult(ok=False, message=message, raw=raw)
+
+
 async def send_fleet(
     client: GameClient,
     catalog: Catalog,
@@ -172,7 +191,9 @@ async def send_fleet(
 
     Every ship id must resolve through `catalog` to a SHIP tech (else `ValueError` /
     `UnknownTechError`, before any request). `check_target` runs first; an invalid target or a
-    mission the game does not offer gives a not-ok `ActionResult` and nothing is sent. Form:
+    mission the game does not offer gives a not-ok `ActionResult` and nothing is sent. So does a
+    planet short of the deuterium `fuel.fleet_fuel` computes (`raw[ERROR_KEY] == INSUFFICIENT_FUEL`;
+    the fleetdispatch page is read once for it). Form:
     `am<shipId>` per ship, galaxy/system/position/type, mission, speed (percent 10..100, which
     is what the game's own form sends in `speedPercent`), metal/crystal/deuterium (food only
     when `cargo.food` is not None), the `prio*` defaults, `holdingtime` from
@@ -190,8 +211,17 @@ async def send_fleet(
             message=f"mission {order.mission.name} is not available for this target",
             raw=check.raw,
         )
+    fuel, shortage = await _fuel_shortage(client, order, planet_id)
+    if shortage is not None:
+        return shortage
     raw = await post_endpoint(client, SEND_FLEET, _send_form(order), planet_id=planet_id)
-    return to_result(raw)
+    result = to_result(raw)
+    if result.ok:
+        mission = order.mission.name
+        logger.info(
+            "flota enviada (%s a %s): combustible calculado %d", mission, order.target, fuel
+        )
+    return result
 
 
 async def recall_fleet(
