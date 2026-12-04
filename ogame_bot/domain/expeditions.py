@@ -24,6 +24,9 @@ logger = logging.getLogger(__name__)
 
 PROBE = "espionageProbe"
 REFUSAL_BACKOFF_SECONDS = 600.0
+TRANSIENT_REFUSALS = ("LOCA_ERROR_INQUIRY_NOT_WORKED_TRYAGAIN",)
+"""Refusals the game means as "try again" (e.g. a token raced by another order): the next
+tick retries them, with no backoff."""
 
 
 @dataclass(frozen=True)
@@ -227,8 +230,14 @@ class ExpeditionDispatcher:
                 break
             if not result.ok:
                 logger.warning("expedition refused: %s; ships %s", result.message, dict(plan.ships))
-                self._remember_refusal(status)
+                if not _transient(result.message):
+                    self._remember_refusal(status)
                 break
             logger.info("expedition sent to %s: ships %s", self._target, dict(plan.ships))
             sent.append(SentExpedition(plan, self._target))
         return tuple(sent)
+
+
+def _transient(message: str) -> bool:
+    """Whether a refusal is the game's "try again", retried next tick instead of backed off."""
+    return any(marker in message for marker in TRANSIENT_REFUSALS)

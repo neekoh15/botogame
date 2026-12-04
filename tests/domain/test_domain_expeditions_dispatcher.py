@@ -107,3 +107,13 @@ def test_no_astrophysics_means_no_send_even_with_slots() -> None:
         port, ExpeditionPolicy(), HOME, CATALOG, astrophysics_level=lambda: 1
     )
     assert asyncio.run(dispatcher.advance())
+
+
+def test_a_try_again_refusal_is_retried_next_tick() -> None:
+    try_again = ActionResult(ok=False, message="LOCA_ERROR_INQUIRY_NOT_WORKED_TRYAGAIN")
+    port, dispatcher = _dispatcher(
+        FleetStatus(0, 10, 0, 1, {LARGE: 2}), [try_again, ActionResult(ok=True)], [0.0]
+    )
+    asyncio.run(dispatcher.advance())
+    assert len(asyncio.run(dispatcher.advance())) == 1
+    assert len(port.sent) == 2
