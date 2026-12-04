@@ -46,6 +46,7 @@ from ogame_bot.reload_process import launch_bot, make_change_detector
 from ogame_bot.reload_supervisor import ReloadSupervisor
 from ogame_bot.session import SessionManager
 from ogame_bot.status.fleet_probe import FleetStatusProbe
+from ogame_bot.status.movement_capture import CapturingFleetPort, MovementCapture
 from ogame_bot.status.names import spanish_names
 from ogame_bot.status.reporter import PlanReporter
 from ogame_bot.universe_wiring import load_universe
@@ -101,7 +102,8 @@ def _build_account(
     wire_auto_rules(account, load_auto_config(manifest_file), rules)
     recorder = JsonProgressRecorder(progress_file_for(manifest_file))
     recorder.restore_into(account)
-    fleet = FleetStatusProbe(LiveFleetPort(client, catalog, account.research_planet_id))
+    live_fleet = LiveFleetPort(client, catalog, account.research_planet_id)
+    fleet = FleetStatusProbe(CapturingFleetPort(live_fleet, MovementCapture(client)))
     allocation = load_checked_allocation(manifest_file, wiring)
     return _AccountParts(client, catalog, rules, account, recorder, fleet, allocation)
 
