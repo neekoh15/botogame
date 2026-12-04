@@ -36,18 +36,17 @@ class CargoBudget:
     def spend(self, planet_id: int, cost: Amounts) -> None:
         """Take what an order cost out of the budget."""
         left = self._budget.get(planet_id, Amounts()) - cost
-        self._budget[planet_id] = _lower(left, left, floor=True)
+        self._budget[planet_id] = _floor_zero(left)
 
 
 def _scale(amounts: Amounts, factor: float) -> Amounts:
     return Amounts(amounts.metal * factor, amounts.crystal * factor, amounts.deuterium * factor)
 
 
-def _lower(a: Amounts, b: Amounts, *, floor: bool = False) -> Amounts:
-    """Per resource the lower of `a` and `b`; with `floor`, never below 0."""
-    lowest = Amounts(
-        min(a.metal, b.metal), min(a.crystal, b.crystal), min(a.deuterium, b.deuterium)
-    )
-    if not floor:
-        return lowest
-    return Amounts(max(0.0, lowest.metal), max(0.0, lowest.crystal), max(0.0, lowest.deuterium))
+def _lower(a: Amounts, b: Amounts) -> Amounts:
+    """Per resource the lower of `a` and `b`."""
+    return Amounts(min(a.metal, b.metal), min(a.crystal, b.crystal), min(a.deuterium, b.deuterium))
+
+
+def _floor_zero(amounts: Amounts) -> Amounts:
+    return Amounts(max(0.0, amounts.metal), max(0.0, amounts.crystal), max(0.0, amounts.deuterium))

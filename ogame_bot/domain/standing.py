@@ -5,6 +5,7 @@ ships, no probes), by construction: only the items named here are ever ordered.
 """
 
 import logging
+from dataclasses import dataclass
 from typing import Protocol
 
 from ogame_bot.domain.account import Account
@@ -91,7 +92,7 @@ class CargoStandingOrder:
                 stock = stock - planet.ships[EXPLORER].cost(pathfinders.amount)
                 explorers_ordered += pathfinders.amount
             reserve = reserves.get(planet.id, Amounts())
-            orders.extend(await self._spend(planet, stock, reserve, cap, now))
+            orders.extend(await self._spend(planet, _Funds(stock, reserve), cap, now))
         self.priority = cargo_priority(
             self._allocation, cap, any(_cargo_key(p) for p in account.planets.values())
         )
@@ -105,45 +106,60 @@ class CargoStandingOrder:
             return None
 
     async def _spend(
-        self, planet: Planet, stock: Amounts, reserve: Amounts, cap: "CargoCap", now: float
+        self, planet: Planet, funds: "_Funds", cap: "CargoCap", now: float
     ) -> list[ExecutedOrder]:
-        """Cargo up to the cap, then the sinks. Cargo spends the `stock` (within the planet's
-        `cargo_share` budget when that is below 1) while it has priority (below the cap with
-        `cargo_first`), else only what `reserve` leaves; the sinks only what `reserve` leaves."""
+        """Cargo up to the cap, then the sinks (only what the reserve leaves)."""
         orders: list[ExecutedOrder] = []
         cargo_key = _cargo_key(planet)
         if cargo_key is None or not cap.known:
             return orders
         per_ship = cap.per_ship(planet, cargo_key)
-        first = self._allocation.cargo_first and cap.missing(per_ship) > 0
-        shared = first and self._allocation.cargo_share < 1
-        if shared:
-            economy = planet.economy()
-            if economy is None:
-                logger.debug("standing: planet %s rate unreadable, no cargo", planet.id)
-                return orders
-            self._budget.accrue(planet.id, economy.rate, now)
-            available = self._budget.available(planet.id, stock)
-        else:
-            available = stock if first else surplus(stock, reserve)
+        stock = funds.stock
+        available = self._cargo_available(planet, funds, cap.missing(per_ship) > 0, now)
+        if available is None:
+            return orders
         wanted = min(cap.missing(per_ship), self._allocation.max_per_order[cargo_key])
         cargo = await _place(planet, cargo_key, wanted, available)
         if cargo is not None:
             orders.append(cargo)
             spent = planet.ships[cargo_key].cost(cargo.amount)
             stock = stock - spent
-            if shared:
-                self._budget.spend(planet.id, spent)
+            self._budget.spend(planet.id, spent)
             cap.add_ordered(cargo.amount * per_ship)
         if cap.missing(per_ship) > 0:
             return orders
-        available = surplus(stock, reserve)
+        available = surplus(stock, funds.reserve)
         for sink in self._allocation.shipyard_sinks:
             order = await _fill_sink(planet, sink.key, sink.amount, available)
             if order is not None:
                 orders.append(order)
                 available = available - planet.ships[sink.key].cost(order.amount)
         return orders
+
+    def _cargo_available(
+        self, planet: Planet, funds: "_Funds", first: bool, now: float
+    ) -> Amounts | None:
+        """What cargo may spend: with priority (`first`), the whole stock, or only the planet's
+        `cargo_share` budget when that is below 1; else what the reserve leaves. None: the
+        budget cannot be read this tick (no storage capacity reported), so no cargo."""
+        if not first:
+            return surplus(funds.stock, funds.reserve)
+        if self._allocation.cargo_share >= 1:
+            return funds.stock
+        economy = planet.economy()
+        if economy is None:
+            logger.debug("standing: planet %s economy not reported, no cargo", planet.id)
+            return None
+        self._budget.accrue(planet.id, economy.rate, now)
+        return self._budget.available(planet.id, funds.stock)
+
+
+@dataclass(frozen=True)
+class _Funds:
+    """What a planet may spend: its stock after the pathfinders and what the paths reserve."""
+
+    stock: Amounts
+    reserve: Amounts
 
 
 def _explorer_wanted(planet: Planet, explorers_ordered: int, status: FleetStatus | None) -> int:
