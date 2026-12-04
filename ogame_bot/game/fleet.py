@@ -201,6 +201,11 @@ async def send_fleet(
     `force` flag is never sent.
     """
     _require_ships(catalog, order.ships)
+    # The page GET renders a fresh token: it must come before checkTarget, whose newAjaxToken
+    # is the one sendFleet then uses.
+    fuel, shortage = await _fuel_shortage(client, order, planet_id)
+    if shortage is not None:
+        return shortage
     try:
         check = await check_target(client, catalog, order.target, order.ships, planet_id=planet_id)
     except GameActionError as err:
@@ -211,9 +216,6 @@ async def send_fleet(
             message=f"mission {order.mission.name} is not available for this target",
             raw=check.raw,
         )
-    fuel, shortage = await _fuel_shortage(client, order, planet_id)
-    if shortage is not None:
-        return shortage
     raw = await post_endpoint(client, SEND_FLEET, _send_form(order), planet_id=planet_id)
     result = to_result(raw)
     if result.ok:
