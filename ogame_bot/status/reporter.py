@@ -216,7 +216,8 @@ class PlanReporter:
         priority = self._cargo_priority()
         if priority is not None:
             done, goal = f"{priority.owned:,.0f}", f"{priority.target:,.0f}"
-            return f"cargueros con prioridad: {done} de {goal} capacidad"
+            share = f" ({priority.share:.0%} de la produccion)" if priority.share < 1 else ""
+            return f"cargueros con prioridad{share}: {done} de {goal} capacidad"
         return CARGO_WAITS_SURPLUS
 
     def _expeditions_entry(self) -> QueueEntry:

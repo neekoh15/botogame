@@ -23,6 +23,8 @@ class CargoPriority:
 
     owned: float
     target: float
+    share: float = 1.0
+    """Fraction of each planet's production cargo may spend; 1 is the whole stock."""
 
 
 def cargo_priority(
@@ -33,7 +35,7 @@ def cargo_priority(
         return None
     if cap.owned >= cap.target:
         return None
-    return CargoPriority(cap.owned, cap.target)
+    return CargoPriority(cap.owned, cap.target, config.cargo_share)
 
 
 class CargoCap:

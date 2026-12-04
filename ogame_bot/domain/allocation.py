@@ -50,7 +50,9 @@ class AllocationConfig:
     `cargo_margin` is the fraction of spare cargo capacity above the expected max find;
     `max_find_override`, when set, replaces the computed metal max find of one expedition;
     `cargo_first` makes cargo ships the top spending priority (full stock, before the paths)
-    until the cargo cap is reached; `max_per_order` caps the ships of one cargo order by key.
+    until the cargo cap is reached; `cargo_share` (0 < x <= 1) limits that spending to a share
+    of each planet's production (1 = the whole stock); `max_per_order` caps the ships of one
+    cargo order by key.
     """
 
     top_score: int = DEFAULT_TOP_SCORE
@@ -58,6 +60,7 @@ class AllocationConfig:
     max_find_override: int | None = None
     shipyard_sinks: tuple[SinkTarget, ...] = ()
     cargo_first: bool = False
+    cargo_share: float = 1.0
     max_per_order: dict[str, int] = field(default_factory=lambda: dict(DEFAULT_MAX_PER_ORDER))
 
 

@@ -45,6 +45,7 @@ _ALLOCATION_KEYS = {
     "max_find_override",
     "shipyard_sinks",
     "cargo_first",
+    "cargo_share",
     "max_per_order",
 }
 _SINK_KEYS = {"key", "amount"}
@@ -82,6 +83,7 @@ def parse_allocation(text: str) -> AllocationConfig:
         max_find_override=_optional_int(raw, "max_find_override"),
         shipyard_sinks=_sinks(raw.get("shipyard_sinks", [])),
         cargo_first=_flag(raw.get("cargo_first", defaults.cargo_first)),
+        cargo_share=_share(raw.get("cargo_share", defaults.cargo_share)),
         max_per_order=_max_per_order(raw.get("max_per_order")),
     )
 
@@ -197,6 +199,12 @@ def _optional_int(raw: dict[str, Any], key: str) -> int | None:
 def _margin(value: Any) -> float:
     if isinstance(value, bool) or not isinstance(value, int | float) or value < 0:
         raise DataFileError("manifest: [allocation] `cargo_margin` must be a number >= 0")
+    return float(value)
+
+
+def _share(value: Any) -> float:
+    if isinstance(value, bool) or not isinstance(value, int | float) or not 0 < value <= 1:
+        raise DataFileError("manifest: [allocation] `cargo_share` must be a number in (0, 1]")
     return float(value)
 
 
