@@ -115,7 +115,8 @@ class CargoStandingOrder:
             return orders
         per_ship = cap.per_ship(planet, cargo_key)
         stock = funds.stock
-        available = self._cargo_available(planet, funds, cap.missing(per_ship) > 0, now)
+        first = self._allocation.cargo_first and cap.missing(per_ship) > 0
+        available = self._cargo_available(planet, funds, first, now)
         if available is None:
             return orders
         wanted = min(cap.missing(per_ship), self._allocation.max_per_order[cargo_key])
