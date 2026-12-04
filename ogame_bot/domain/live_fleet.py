@@ -14,6 +14,7 @@ from ogame_bot.game.contracts import (
     TechId,
 )
 from ogame_bot.game.fleet import send_fleet
+from ogame_bot.game.fleet_movements import FleetMovement, get_fleet_movements
 from ogame_bot.game.fleet_status import get_fleet_status
 
 
@@ -40,3 +41,14 @@ class LiveFleetPort:
             holding_hours=policy.holding_hours,
         )
         return await send_fleet(self.client, self.catalog, order, planet_id=self.planet_id)
+
+
+class LiveMovements:
+    """`MovementSource` over the real game: the own fleets in flight."""
+
+    def __init__(self, client: GameClient, catalog: Catalog) -> None:
+        self._client = client
+        self._catalog = catalog
+
+    async def fleet_movements(self) -> tuple[FleetMovement, ...]:
+        return await get_fleet_movements(self._client, self._catalog)

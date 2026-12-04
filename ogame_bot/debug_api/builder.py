@@ -9,6 +9,7 @@ from datetime import datetime
 
 from ogame_bot.bot_loop import TickReport
 from ogame_bot.debug_api.snapshot import (
+    CensusEntry,
     FleetSlots,
     HeadWaitView,
     PlanetState,
@@ -24,6 +25,7 @@ from ogame_bot.debug_api.snapshot import (
 from ogame_bot.defense.format import coords_text
 from ogame_bot.defense.model import Threat
 from ogame_bot.domain.account import Account
+from ogame_bot.domain.fleet_census import FleetCensus
 from ogame_bot.domain.path_runner import TickResult
 from ogame_bot.domain.planet import Planet
 from ogame_bot.game.models import FleetStatus
@@ -36,6 +38,7 @@ OUTCOME_ERROR = "error"
 FleetStatusSource = Callable[[], FleetStatus | None]
 MetricsSource = Callable[[], Mapping[str, object] | None]
 ThreatSource = Callable[[], Sequence[Threat]]
+CensusSource = Callable[[], FleetCensus | None]
 
 
 def _resources(amounts: Amounts) -> Resources:
@@ -56,11 +59,13 @@ class SnapshotBuilder:
         fleet_status: FleetStatusSource,
         metrics_today: MetricsSource,
         threats: ThreatSource = lambda: (),
+        census: CensusSource = lambda: None,
     ) -> None:
         self._account = account
         self._fleet_status = fleet_status
         self._metrics_today = metrics_today
         self._threats = threats
+        self._census = census
 
     def build(self, report: TickReport, previous: Snapshot | None) -> Snapshot:
         """The snapshot after `report`; a failed tick keeps the previous data."""
@@ -107,6 +112,7 @@ class SnapshotBuilder:
             queues=tuple(jobs),
             fleet=_fleet(status),
             threats=tuple(_threat(t) for t in self._threats()),
+            fleet_census=_census(self._census()),
         )
 
     def _plan(self, report: TickReport, result: TickResult, status: FleetStatus | None) -> PlanView:
@@ -140,6 +146,21 @@ def _planet(planet: Planet) -> PlanetState:
         ships={k: s.amount for k, s in planet.ships.items() if s.amount > 0},
         defenses={k: d.amount for k, d in planet.defenses.items() if d.amount > 0},
     )
+
+
+def _census(census: FleetCensus | None) -> dict[str, CensusEntry] | None:
+    if census is None:
+        return None
+    planet = census.planet
+    flying = census.in_flight
+    return {
+        key: CensusEntry(
+            planet=planet.get(key, 0),
+            in_flight=flying.get(key, 0) if flying is not None else None,
+            total=census.total(key),
+        )
+        for key in census.keys()
+    }
 
 
 def _threat(threat: Threat) -> ThreatView:
